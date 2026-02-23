@@ -168,7 +168,6 @@ class TestHarmfulContentDetectorClassify:
         assert hasattr(result, "harmful")
         assert hasattr(result, "severity")
         assert hasattr(result, "scores")
-        assert "harmful" in result
 
 
 # ============================================================
