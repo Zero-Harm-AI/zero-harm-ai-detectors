@@ -28,13 +28,16 @@ from zero_harm_ai_detectors import (
     HarmfulResult,
 )
 
-# Skip all tests in this module if AI is not available
-pytestmark = pytest.mark.skipif(
+# Applied selectively below — only on classes that actually load model weights.
+# Structural tests (threading, param names, method existence) run on every CI
+# job regardless of whether the [ai] extra is installed.
+needs_ai = pytest.mark.skipif(
     not AI_AVAILABLE,
     reason="AI dependencies not installed (pip install zero_harm_ai_detectors[ai])"
 )
 
 
+@needs_ai
 class TestAIMode:
     """Tests for AI mode detection."""
 
@@ -98,6 +101,7 @@ class TestAIMode:
 # Issue #4 — case-insensitive mode in AI branch
 # ============================================================
 
+@needs_ai
 class TestAIModeNormalization:
     """Issue #4: detect(mode='AI') should work the same as mode='ai'."""
 
@@ -114,6 +118,7 @@ class TestAIModeNormalization:
 # Issue #2 — ai_config param name consistency
 # ============================================================
 
+@needs_ai
 class TestAIConfigParamName:
     """Issue #2: ai_config should be the param name everywhere."""
 
@@ -146,6 +151,7 @@ class TestAIConfigParamName:
 # Issue #1 — HarmfulContentDetector.classify() returns HarmfulResult
 # ============================================================
 
+@needs_ai
 class TestHarmfulContentDetectorClassify:
     """Issue #1: classify() replaces detect() and returns HarmfulResult."""
 
@@ -169,8 +175,12 @@ class TestHarmfulContentDetectorClassify:
 # Issue #5 — _detect_raw / _classify_raw exist on sub-components
 # ============================================================
 
+@needs_ai
 class TestRawMethodsExist:
-    """Issue #5: sub-components expose _*_raw to avoid double-validation."""
+    """
+    Issue #5: sub-components expose _*_raw methods so AIPipeline can call them
+    directly without double-validation.  Checks both interface and inference.
+    """
 
     def test_ner_detector_has_detect_raw(self):
         from zero_harm_ai_detectors import NERDetector
@@ -300,6 +310,7 @@ class TestThreadSafeGetPipeline:
 # Existing AI Tests (unchanged behaviour)
 # ============================================================
 
+@needs_ai
 class TestAIConfig:
     def test_custom_config(self):
         from zero_harm_ai_detectors import AIConfig
@@ -315,6 +326,7 @@ class TestAIConfig:
         assert len(result_high.detections) <= len(result_low.detections)
 
 
+@needs_ai
 class TestAIPipeline:
     def test_get_pipeline(self):
         from zero_harm_ai_detectors import get_pipeline
@@ -329,6 +341,7 @@ class TestAIPipeline:
         assert result.mode == "ai"
 
 
+@needs_ai
 class TestAIvsRegexComparison:
     def test_both_modes_return_same_structure(self):
         text = "Contact john@example.com"
@@ -355,6 +368,7 @@ class TestAIvsRegexComparison:
         assert len(regex_emails) == len(ai_emails)
 
 
+@needs_ai
 class TestNERDetector:
     def test_ner_detector_creation(self):
         from zero_harm_ai_detectors import NERDetector, AIConfig
