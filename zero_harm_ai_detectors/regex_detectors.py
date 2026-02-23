@@ -5,7 +5,7 @@ Fast pattern matching for structured data with 95%+ accuracy on:
 - Email, phone, SSN, credit card, bank account
 - Dates of birth, driver's license, medical record numbers
 - Addresses, secrets/API keys
-- Person names (~30-40% accuracy - use AI mode for better)
+- Person names (low accuracy — use AI mode for reliable detection)
 
 Every public function validates its input before processing.
 Internal _*_raw helpers accept pre-validated text and skip re-validation
@@ -30,7 +30,10 @@ from .core_patterns import (
     DRIVERS_LICENSE_RE,
     MRN_RE,
     ADDRESS_RE,
-    PERSON_NAME_RE,
+    # FIX #4: import the three-tier PERSON patterns instead of the old single one
+    PERSON_NAME_TITLED_RE,
+    PERSON_NAME_CONTEXT_RE,
+    PERSON_NAME_BARE_RE,
     HARMFUL_PATTERNS,
     luhn_check,
     find_secrets,
@@ -100,10 +103,15 @@ def detect_addresses(text: str) -> List[Detection]:
 
 def detect_person_names_regex(text: str) -> List[Detection]:
     """
-    Detect person names using regex (~30-40% accuracy).
+    Detect person names using regex patterns.
+
+    Confidence levels returned:
+      0.60 — title-prefixed name (Mr/Mrs/Dr/Prof etc.) — most reliable
+      0.45 — name following an explicit context keyword (Name:, Contact:, etc.)
+      0.20 — bare "First Last" pattern — many false positives; use AI mode
+              (detect(text, mode='ai')) for reliable name detection.
 
     Validates input before processing.
-    For better accuracy use AI mode: detect(text, mode='ai').
     """
     text = validate_input(text, REGEX_MODE_CONFIG)
     return _detect_person_names_raw(text)
@@ -145,8 +153,6 @@ def detect_harmful_regex(text: str) -> HarmfulResult:
     """
     text = validate_input(text, REGEX_MODE_CONFIG)
     return _detect_harmful_raw(text)
-
-
 
 
 # ============================================================
@@ -346,12 +352,73 @@ def _detect_addresses_raw(text: str) -> List[Detection]:
 
 
 def _detect_person_names_raw(text: str) -> List[Detection]:
-    return [
-        Detection(type=DetectionType.PERSON.value, text=m.group(),
-                  start=m.start(), end=m.end(), confidence=0.35,
-                  metadata={"method": "regex"})
-        for m in PERSON_NAME_RE.finditer(text)
-    ]
+    """
+    FIX #4 — Three-tier person name detection to reduce false positives.
+
+    Tier 1 (confidence=0.60): Title-prefixed names (Mr/Mrs/Dr/Prof/etc.)
+        - High precision; a title almost always precedes a real person name.
+
+    Tier 2 (confidence=0.45): Names following context keywords
+        (Name:, Contact:, From:, To:, Cc:, Signed by:, Authored by:)
+        - Medium precision; the keyword signals intent.
+
+    Tier 3 (confidence=0.20): Bare "First Last" pattern — low confidence.
+        - Very high false-positive rate (product names, place names, etc.).
+        - Returned so that callers that specifically want breadth can use them,
+          but the low confidence allows threshold-based filtering.
+        - Spans already covered by Tier 1 or Tier 2 are suppressed.
+
+    The three tiers are de-duplicated by span so that a titled name (Tier 1)
+    doesn't also appear as a Tier 3 bare match.
+    """
+    detections: List[Detection] = []
+    covered: List[tuple] = []  # list of (start, end) intervals already emitted
+
+    def _overlaps(start: int, end: int) -> bool:
+        for s, e in covered:
+            if start < e and end > s:
+                return True
+        return False
+
+    # Tier 1: title-prefixed names
+    for m in PERSON_NAME_TITLED_RE.finditer(text):
+        detections.append(Detection(
+            type=DetectionType.PERSON.value,
+            text=m.group(),
+            start=m.start(), end=m.end(),
+            confidence=0.60,
+            metadata={"method": "regex", "tier": "titled"},
+        ))
+        covered.append((m.start(), m.end()))
+
+    # Tier 2: context-keyword names
+    for m in PERSON_NAME_CONTEXT_RE.finditer(text):
+        # group(1) is the name itself; the keyword may precede it
+        name_start = m.start(1)
+        name_end = m.end(1)
+        if not _overlaps(name_start, name_end):
+            detections.append(Detection(
+                type=DetectionType.PERSON.value,
+                text=m.group(1),
+                start=name_start, end=name_end,
+                confidence=0.45,
+                metadata={"method": "regex", "tier": "context"},
+            ))
+            covered.append((name_start, name_end))
+
+    # Tier 3: bare "First Last" — low confidence
+    for m in PERSON_NAME_BARE_RE.finditer(text):
+        if not _overlaps(m.start(), m.end()):
+            detections.append(Detection(
+                type=DetectionType.PERSON.value,
+                text=m.group(),
+                start=m.start(), end=m.end(),
+                confidence=0.20,
+                metadata={"method": "regex", "tier": "bare"},
+            ))
+            covered.append((m.start(), m.end()))
+
+    return detections
 
 
 def _detect_secrets_raw(text: str) -> List[Detection]:
@@ -378,10 +445,20 @@ def _detect_harmful_raw(text: str) -> HarmfulResult:
     """
     Internal raw harmful classifier — operates on pre-validated text.
 
+    FIX #3 — Use finditer instead of findall for counting.
+    findall() builds and returns a full list of all match strings (or groups),
+    allocating memory proportional to the number of matches.  finditer()
+    returns a lazy iterator of match objects; summing 1 per match is O(n) in
+    matches but uses O(1) memory per pattern.  For texts with many repeated
+    harmful tokens (e.g. a long screed) this is meaningfully cheaper, and it
+    also avoids the subtle bug where findall() returns captured *groups*
+    rather than full match strings when the pattern contains groups —
+    making the count silently wrong.
+
     Returns HarmfulResult (not a dict) for type-safe consumption by callers.
     """
     counts: Dict[str, int] = {
-        cat: len(pattern.findall(text))
+        cat: sum(1 for _ in pattern.finditer(text))
         for cat, pattern in HARMFUL_PATTERNS.items()
     }
     total_matches = sum(counts.values())

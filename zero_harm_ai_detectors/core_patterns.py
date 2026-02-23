@@ -149,12 +149,25 @@ ADDRESS_RE = re.compile(
 )
 
 # Person name patterns (limited accuracy ~30-40%)
-PERSON_NAME_RE = re.compile(
-    r'\b(?:'
-    r'(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+'
-    r'|'
-    r'[A-Z][a-z]+\s+(?:[A-Z]\.?\s+)?[A-Z][a-z]+'
-    r')\b'
+# FIX #4: Require a title prefix (Mr/Mrs/Dr/etc.) OR explicit "Name:" context keyword
+# to dramatically reduce false positives while keeping recall for clearly-labelled names.
+# Plain "FirstName LastName" matches are retained but returned with confidence=0.20
+# so callers can filter by confidence threshold if needed.
+PERSON_NAME_TITLED_RE = re.compile(
+    r'\b(?:Mr|Mrs|Ms|Miss|Dr|Prof|Rev|Capt|Lt|Sgt|Cpl|Pvt)\.?\s+'
+    r'[A-Z][a-z]{1,20}(?:\s+[A-Z]\.?\s+)?[A-Z][a-z]{1,20}\b'
+)
+
+PERSON_NAME_CONTEXT_RE = re.compile(
+    r'(?:(?:name|contact|from|to|cc|bcc|signed\s+by|authored\s+by)\s*[:\-]?\s*)'
+    r'([A-Z][a-z]{1,20}(?:\s+[A-Z]\.?\s+)?[A-Z][a-z]{1,20})\b',
+    re.IGNORECASE
+)
+
+# Low-confidence fallback: bare "First Last" without title/context
+# Kept for completeness but flagged with confidence=0.20
+PERSON_NAME_BARE_RE = re.compile(
+    r'\b[A-Z][a-z]{1,20}\s+(?:[A-Z]\.?\s+)?[A-Z][a-z]{1,20}\b'
 )
 
 # ============================================================
@@ -460,7 +473,25 @@ def redact_spans(
     strategy: "str | RedactionStrategy" = RedactionStrategy.TOKEN,
 ) -> str:
     """
-    Redact all detected spans in text.
+    Redact all detected spans in text, handling overlaps safely.
+
+    FIX #1 — Overlap-safe redaction:
+    The previous implementation sorted by start (descending) and replaced
+    spans one-by-one using string slicing.  When two detections overlapped
+    (e.g. a bare phone match inside an address match) the second replacement
+    used stale character offsets and could corrupt the output or silently
+    skip the second span.
+
+    The new algorithm:
+      1. Sort detections by (start ASC, end DESC) so that when two spans
+         start at the same position the longer one takes priority.
+      2. Walk the detections left-to-right, tracking the *cursor* (the end
+         of the last written region in the original string).
+      3. Overlapping spans (start < cursor) are skipped — the earlier,
+         longer span already covers them.  This is consistent with how most
+         NER post-processors handle overlaps: first-longest wins.
+      4. The result is assembled in a single list join, avoiding repeated
+         string concatenation.
 
     Validates text input before processing.
     Accepts either a RedactionStrategy enum or a plain string.
@@ -472,15 +503,34 @@ def redact_spans(
 
     strategy = RedactionStrategy.from_value(strategy)
 
-    # Sort by start position (descending) to replace from end
-    sorted_detections = sorted(detections, key=lambda d: d.start, reverse=True)
+    # Sort: primary = start ASC, secondary = end DESC (longer span first on ties)
+    sorted_detections = sorted(detections, key=lambda d: (d.start, -d.end))
 
-    result = text
+    parts: List[str] = []
+    cursor = 0  # tracks our position in the original string
+
     for det in sorted_detections:
-        replacement = apply_redaction(det.text, det.type, strategy)
-        result = result[:det.start] + replacement + result[det.end:]
+        if det.start < cursor:
+            # This span overlaps with (or is contained within) a span we already
+            # processed — skip it so we don't corrupt the output.
+            continue
+        if det.end <= det.start:
+            # Zero-length or inverted span — skip to avoid empty replacements.
+            continue
 
-    return result
+        # Append the gap between the last processed span and this one
+        if det.start > cursor:
+            parts.append(text[cursor:det.start])
+
+        # Append the redacted replacement
+        parts.append(apply_redaction(det.text, det.type, strategy))
+        cursor = det.end
+
+    # Append any trailing text after the last detection
+    if cursor < len(text):
+        parts.append(text[cursor:])
+
+    return "".join(parts)
 
 
 def find_secrets(text: str) -> List[Dict[str, Any]]:

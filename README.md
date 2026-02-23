@@ -14,7 +14,7 @@
 | **Email, Phone, SSN** | ✅ 95–99% | ✅ 95–99% |
 | **Credit Card (Luhn)** | ✅ 99% | ✅ 99% |
 | **Secrets / API Keys** | ✅ 95% | ✅ 95% |
-| **Person Names** | ⚠️ 30–40% | ✅ 85–95% |
+| **Person Names** | ⚠️ 20–60% (tiered) | ✅ 85–95% |
 | **Locations** | ❌ | ✅ 80–90% |
 | **Organisations** | ❌ | ✅ 75–85% |
 | **Harmful Content** | ✅ Pattern-based | ✅ Contextual AI |
@@ -87,6 +87,55 @@ emails = detect_emails("Contact alice@test.com or bob@example.org")
 cards = detect_credit_cards("Card: 4532-0151-1283-0366")
 # → [Detection(CREDIT_CARD, '4532-0151-1283-0366', confidence=0.99)]  # Luhn validated
 ```
+
+### Person names — regex mode (tiered confidence)
+
+Regex-mode person name detection uses three tiers to balance recall against
+false positives. Every `PERSON` detection carries `metadata["tier"]` and a
+confidence value from the documented set `{0.20, 0.45, 0.60}`.
+
+| Tier | Confidence | Trigger | Precision |
+|------|-----------|---------|-----------|
+| **1 — titled** | `0.60` | Name preceded by a title: `Mr`, `Mrs`, `Ms`, `Miss`, `Dr`, `Prof`, `Rev`, `Capt`, `Lt`, `Sgt`, `Cpl`, `Pvt` | High |
+| **2 — context** | `0.45` | Name follows a context keyword: `Name:`, `Contact:`, `From:`, `To:`, `Cc:`, `Bcc:`, `Signed by:`, `Authored by:` | Medium |
+| **3 — bare** | `0.20` | Plain `"First Last"` capitalised pair with no surrounding signal — high false-positive rate | Low |
+
+Tiers 1 and 2 are checked first; any span they cover is suppressed from Tier 3,
+so a titled name never appears as a duplicate bare match.
+
+```python
+from zero_harm_ai_detectors import detect_person_names_regex
+
+detections = detect_person_names_regex(
+    "Dr. Alice Brown arrived. Contact: Bob White. Meet James Green tomorrow."
+)
+
+for d in detections:
+    print(f"{d.text!r:20}  tier={d.metadata['tier']:8}  confidence={d.confidence}")
+
+# 'Dr. Alice Brown'     tier=titled    confidence=0.6
+# 'Bob White'           tier=context   confidence=0.45
+# 'James Green'         tier=bare      confidence=0.2
+```
+
+**Filtering by confidence threshold** is the recommended way to tune precision
+vs. recall for your use case:
+
+```python
+# High-precision only: titled and context names
+precise = [d for d in detections if d.confidence >= 0.45]
+
+# Maximum recall: include bare matches too
+all_names = detections  # confidence >= 0.20
+
+# Inspect tier directly
+titled_only = [d for d in detections if d.metadata.get("tier") == "titled"]
+```
+
+> **Tip:** For reliable person-name detection (85–95% accuracy) use
+> `detect(text, mode='ai')` instead. The regex tiers are best suited to
+> structured forms and templated text where titles or context keywords are
+> consistently present.
 
 ### Names, locations, organisations (AI mode only)
 

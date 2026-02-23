@@ -19,6 +19,7 @@ File: zero_harm_ai_detectors/ai_detectors.py
 """
 import importlib.util
 import logging
+import threading
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Union
 
@@ -392,24 +393,61 @@ class AIPipeline:
 
 # ============================================================
 # Module-level singleton + convenience function
+# FIX #2 — Thread-safe get_pipeline()
 # ============================================================
 
+# The original implementation had a classic double-checked locking gap:
+#
+#   if _default_pipeline is None:           # Thread A reads None
+#       _default_pipeline = AIPipeline()    # Thread B also reads None → two instances
+#
+# Two consequences:
+#   1. Both threads build AIPipeline and download/load the transformer model
+#      concurrently — wasting memory and time.
+#   2. Subsequent callers may receive different pipeline instances across
+#      threads, making behaviour non-deterministic.
+#
+# The fix uses threading.Lock() with an explicit double-checked locking pattern
+# (safe in CPython and explicitly correct in all Python implementations):
+#
+#   with _pipeline_lock:
+#       if _default_pipeline is None:
+#           _default_pipeline = AIPipeline()
+#
+# The outer check before acquiring the lock is a fast-path optimisation: once
+# the singleton is initialised (the common case) we avoid the overhead of lock
+# acquisition entirely.
+
 _default_pipeline: Optional[AIPipeline] = None
+_pipeline_lock: threading.Lock = threading.Lock()
 
 
 def get_pipeline(ai_config: Optional[AIConfig] = None) -> AIPipeline:
     """
     Return (or create) the shared default AIPipeline.
 
+    Thread-safe: at most one AIPipeline is created even when multiple threads
+    call get_pipeline() simultaneously for the first time.
+
     Args:
         ai_config: Optional AIConfig. If provided, a fresh pipeline is
                    created with the given config (not cached).
     """
     global _default_pipeline
+
+    # Custom config → always return a fresh (uncached) pipeline so the caller
+    # gets exactly the configuration they asked for.
     if ai_config is not None:
         return AIPipeline(ai_config)
-    if _default_pipeline is None:
-        _default_pipeline = AIPipeline()
+
+    # Fast path: singleton already created — no lock needed.
+    if _default_pipeline is not None:
+        return _default_pipeline
+
+    # Slow path: first initialisation — acquire lock and double-check.
+    with _pipeline_lock:
+        if _default_pipeline is None:
+            _default_pipeline = AIPipeline()
     return _default_pipeline
 
 
