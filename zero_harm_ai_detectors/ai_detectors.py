@@ -116,13 +116,21 @@ class NERDetector:
     def pipeline(self):
         """Lazy-load the NER pipeline."""
         if self._pipeline is None:
-            from transformers import pipeline
-            self._pipeline = pipeline(
-                "ner",
-                model=self.config.ner_model,
-                aggregation_strategy="simple",
-                device=0 if self.config.device == "cuda" else -1,
-            )
+            from transformers import pipeline as hf_pipeline
+            try:
+                self._pipeline = hf_pipeline(
+                    "ner",
+                    model=self.config.ner_model,
+                    aggregation_strategy="simple",
+                    device=0 if self.config.device == "cuda" else -1,
+                )
+            except OSError as exc:
+                raise OSError(
+                    f"Failed to load NER model '{self.config.ner_model}'. "
+                    "This is usually a network error downloading from HuggingFace Hub. "
+                    "Check your internet connection or set HF_HUB_OFFLINE=1 to use "
+                    "a locally cached model."
+                ) from exc
         return self._pipeline
 
     def detect(self, text: str) -> List[Detection]:
@@ -185,13 +193,21 @@ class HarmfulContentDetector:
     def pipeline(self):
         """Lazy-load the classification pipeline."""
         if self._pipeline is None:
-            from transformers import pipeline
-            self._pipeline = pipeline(
-                "text-classification",
-                model=self.config.harmful_model,
-                top_k=None,
-                device=0 if self.config.device == "cuda" else -1,
-            )
+            from transformers import pipeline as hf_pipeline
+            try:
+                self._pipeline = hf_pipeline(
+                    "text-classification",
+                    model=self.config.harmful_model,
+                    top_k=None,
+                    device=0 if self.config.device == "cuda" else -1,
+                )
+            except OSError as exc:
+                raise OSError(
+                    f"Failed to load harmful-content model '{self.config.harmful_model}'. "
+                    "This is usually a network error downloading from HuggingFace Hub. "
+                    "Check your internet connection or set HF_HUB_OFFLINE=1 to use "
+                    "a locally cached model."
+                ) from exc
         return self._pipeline
 
     def classify(self, text: str) -> HarmfulResult:

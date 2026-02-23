@@ -7,42 +7,121 @@ on:
     branches: [ main ]
 
 jobs:
-  test:
+  # ─────────────────────────────────────────────────────────────
+  # Job 1: regex-only build (fast, no ML deps, runs on every push)
+  # ─────────────────────────────────────────────────────────────
+  test-regex:
+    name: "Test – regex mode (no AI deps)"
     runs-on: ubuntu-latest
-    
+
     steps:
     - uses: actions/checkout@v4
       with:
         fetch-depth: 0
-    
+
     - name: Set up Python 3.9
       uses: actions/setup-python@v4
       with:
         python-version: '3.9'
-    
-    - name: Install dependencies
+
+    - name: Install base dependencies
       run: |
         python -m pip install --upgrade pip
         pip install pytest pytest-cov build twine setuptools-scm
-    
-    - name: Install package
+
+    - name: Install package (base only)
       run: pip install -e .
-    
+
     - name: Run tests
+      # AI tests skip automatically via @needs_ai when AI_AVAILABLE=False;
+      # threading/lock tests in test_ai_detectors.py still run.
       run: |
-        pytest tests/ --cov=zero_harm_ai_detectors --cov-report=xml
-    
+        pytest tests/ --cov=zero_harm_ai_detectors --cov-report=xml -v
+
+    - name: Upload coverage
+      uses: codecov/codecov-action@v4
+      with:
+        files: coverage.xml
+        flags: regex
+      continue-on-error: true
+
     - name: Lint with flake8
       run: |
         pip install flake8
         flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
         flake8 . --count --exit-zero --max-complexity=10 --max-line-length=100 --statistics
-    
-    - name: Build package (test build)
+
+    - name: Build package
       run: python -m build
-    
+
     - name: Check build artifacts
+      run: twine check dist/*
+
+  # ─────────────────────────────────────────────────────────────
+  # Job 2: AI-enabled build (heavier, skipped on draft PRs)
+  # ─────────────────────────────────────────────────────────────
+  test-ai:
+    name: "Test – AI mode (transformers + torch)"
+    runs-on: ubuntu-latest
+    # Skip on draft PRs to save minutes; still runs on push to main/develop
+    # and on ready-for-review PRs.
+    if: |
+      github.event_name == 'push' ||
+      github.event.pull_request.draft == false
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Set up Python 3.9
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+
+    - name: Cache HuggingFace models
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/huggingface
+        # Cache key includes the model names so a model change busts the cache.
+        key: hf-models-${{ hashFiles('zero_harm_ai_detectors/ai_detectors.py') }}
+        restore-keys: hf-models-
+
+    - name: Install AI dependencies
       run: |
-        ls -la dist/
-        pip install twine
-        twine check dist/*
+        python -m pip install --upgrade pip
+        pip install pytest pytest-cov setuptools-scm
+        # CPU-only torch keeps the install ~300 MB instead of ~3 GB
+        pip install torch --index-url https://download.pytorch.org/whl/cpu
+        pip install -e ".[ai]"
+
+    - name: Pre-warm HuggingFace model cache
+      # Download models explicitly before tests run so a transient HuggingFace
+      # outage surfaces as a clear step failure rather than a silent empty result
+      # buried inside a test assertion.  The downloaded files land in
+      # ~/.cache/huggingface and are restored from cache on subsequent runs.
+      run: |
+        python - <<'EOF'
+        from transformers import AutoTokenizer, AutoModelForTokenClassification
+        from transformers import AutoModelForSequenceClassification
+        from zero_harm_ai_detectors.ai_detectors import AIConfig
+        cfg = AIConfig()
+        print(f"Downloading NER model: {cfg.ner_model}")
+        AutoTokenizer.from_pretrained(cfg.ner_model)
+        AutoModelForTokenClassification.from_pretrained(cfg.ner_model)
+        print(f"Downloading harmful-content model: {cfg.harmful_model}")
+        AutoTokenizer.from_pretrained(cfg.harmful_model)
+        AutoModelForSequenceClassification.from_pretrained(cfg.harmful_model)
+        print("All models cached.")
+        EOF
+
+    - name: Run tests (all, including AI)
+      run: |
+        pytest tests/ --cov=zero_harm_ai_detectors --cov-report=xml -v
+
+    - name: Upload coverage
+      uses: codecov/codecov-action@v4
+      with:
+        files: coverage.xml
+        flags: ai
+      continue-on-error: true
