@@ -10,8 +10,14 @@ Covers:
   #4  mode='AI' / mode='Regex' (case-insensitive) works via unified detect()
   #5  _detect_raw / _classify_raw exist so AIPipeline avoids double-validation
 
+Regression tests for targeted fixes:
+  Fix #2  Thread-safe get_pipeline() — at most one AIPipeline created under
+          concurrent first-time calls; custom-config calls bypass the cache.
+
 File: tests/test_ai_detectors.py
 """
+import threading
+import time
 import warnings
 
 import pytest
@@ -189,6 +195,105 @@ class TestRawMethodsExist:
         detector = HarmfulContentDetector()
         result = detector._classify_raw("I hate you!")
         assert isinstance(result, HarmfulResult)
+
+
+# ============================================================
+# Fix #2 — Thread-safe get_pipeline()
+# ============================================================
+
+class TestThreadSafeGetPipeline:
+    """
+    get_pipeline() must create at most one AIPipeline under concurrent calls.
+
+    The original implementation had a double-checked locking gap where two
+    threads could both read _default_pipeline as None before either assigned
+    it, constructing two separate AIPipeline instances (loading the model
+    twice, non-deterministic behaviour across threads).  The fix uses a
+    threading.Lock with a double-checked pattern inside the lock.
+    """
+
+    def test_sequential_calls_return_same_instance(self):
+        """After the first call, every subsequent call returns the same object."""
+        import zero_harm_ai_detectors.ai_detectors as _ai_mod
+        from zero_harm_ai_detectors.ai_detectors import get_pipeline
+        _ai_mod._default_pipeline = None
+
+        p1 = get_pipeline()
+        p2 = get_pipeline()
+        assert p1 is p2, "get_pipeline() must return the same instance on repeated calls"
+
+        _ai_mod._default_pipeline = None
+
+    def test_custom_config_bypasses_cache(self):
+        """A call with ai_config must always return a fresh uncached pipeline."""
+        import zero_harm_ai_detectors.ai_detectors as _ai_mod
+        from zero_harm_ai_detectors.ai_detectors import get_pipeline, AIConfig
+        _ai_mod._default_pipeline = None
+
+        cfg = AIConfig(device="cpu")
+        p_custom1 = get_pipeline(ai_config=cfg)
+        p_custom2 = get_pipeline(ai_config=cfg)
+        p_default = get_pipeline()
+
+        # Two custom-config calls produce different (uncached) instances
+        assert p_custom1 is not p_custom2
+        # Custom-config pipeline is not the cached default
+        assert p_custom1 is not p_default
+
+        _ai_mod._default_pipeline = None
+
+    def test_concurrent_first_call_single_instance(self):
+        """
+        N threads calling get_pipeline() simultaneously for the first time
+        must all receive the identical AIPipeline object, and AIPipeline.__init__
+        must be called exactly once.
+        """
+        import zero_harm_ai_detectors.ai_detectors as _ai_mod
+        from zero_harm_ai_detectors.ai_detectors import get_pipeline, AIPipeline
+
+        original_init = AIPipeline.__init__
+        created_instances = []
+        record_lock = threading.Lock()
+
+        def slow_init(self, ai_config=None):
+            with record_lock:
+                created_instances.append(self)
+            time.sleep(0.02)   # hold the CPU slot so threads actually race
+            original_init(self, ai_config)
+
+        AIPipeline.__init__ = slow_init
+        _ai_mod._default_pipeline = None
+
+        results = []
+
+        def call_get_pipeline():
+            results.append(get_pipeline())
+
+        threads = [threading.Thread(target=call_get_pipeline) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        # Restore state
+        AIPipeline.__init__ = original_init
+        _ai_mod._default_pipeline = None
+
+        unique_ids = set(id(r) for r in results)
+        assert len(unique_ids) == 1, (
+            f"Expected 1 unique pipeline instance across all threads, got {len(unique_ids)}"
+        )
+        assert len(created_instances) == 1, (
+            f"AIPipeline.__init__ called {len(created_instances)} times; expected exactly 1"
+        )
+
+    def test_pipeline_lock_is_lock_like(self):
+        """The module must expose a Lock-like object (duck-type check)."""
+        import zero_harm_ai_detectors.ai_detectors as _ai_mod
+        lock = _ai_mod._pipeline_lock
+        assert hasattr(lock, "acquire") and hasattr(lock, "release"), (
+            "_pipeline_lock must be a Lock-like object with acquire() and release()"
+        )
 
 
 # ============================================================

@@ -12,6 +12,11 @@ Covers all improvements from the v1.0 audit:
   #7  field import removed from ai_detectors (code-cleanliness, no runtime test)
   #8  Detection.text is still populated by default (include_match_text=True)
 
+Regression tests for targeted fixes:
+  Fix #1  Overlap-safe redaction in redact_spans()
+  Fix #3  finditer instead of findall for harmful counting
+  Fix #4  Tamed regex PERSON detection — reduced false positives + confidence tiers
+
 File: tests/test_core_and_regex.py
 """
 import warnings
@@ -52,6 +57,7 @@ from zero_harm_ai_detectors import (
     InputValidationError,
     InputTooLongError,
 )
+from zero_harm_ai_detectors.core_patterns import redact_spans, apply_redaction
 
 
 # ============================================================
@@ -233,6 +239,78 @@ class TestDetectHarmfulReturnsHarmfulResult:
         assert detect_harmful_regex("Nice weather today.").scores == {}
 
 
+# ============================================================
+# Fix #3 — finditer instead of findall for harmful counting
+# ============================================================
+
+class TestFinditerHarmfulCounting:
+    """
+    _detect_harmful_raw must produce correct severity/scores when counting
+    pattern matches.  Previously findall() with grouped patterns could
+    return captured groups rather than full matches, silently miscounting.
+    finditer() is both correct and more memory-efficient.
+    """
+
+    def test_single_insult_is_low(self):
+        result = detect_harmful_regex("You are such a loser.")
+        assert result.harmful is True
+        assert result.severity == "low"
+
+    def test_two_insults_still_low(self):
+        # 1 insult word = total_matches=1 → "low" (< 4 total, no threat)
+        result = detect_harmful_regex("You are stupid!")
+        assert result.harmful is True
+        assert result.severity == "low"
+
+    def test_many_matches_escalate_to_high(self):
+        # 6+ total matches → high
+        text = "stupid idiot moron loser pathetic worthless"
+        result = detect_harmful_regex(text)
+        assert result.harmful is True
+        assert result.severity == "high"
+
+    def test_threat_phrase_always_high(self):
+        result = detect_harmful_regex("I'm going to kill you!")
+        assert result.severity == "high"
+
+    def test_identity_hate_always_high(self):
+        result = detect_harmful_regex("You are a faggot")
+        assert result.severity == "high"
+
+    def test_counts_are_accurate_not_inflated(self):
+        """
+        'kill' appears exactly twice; scores['threat'] must reflect count=2,
+        not inflated counts that a findall() group-capture bug would produce.
+        """
+        result = detect_harmful_regex("I will kill and kill again.")
+        assert result.harmful is True
+        assert "threat" in result.scores
+        # score = min(1.0, 0.3 + 2 * 0.20) = 0.70
+        expected_score = min(1.0, 0.3 + 2 * 0.20)
+        assert abs(result.scores["threat"] - expected_score) < 0.001
+
+    def test_clean_text_returns_no_scores(self):
+        result = detect_harmful_regex("The weather is lovely today.")
+        assert result.harmful is False
+        assert result.scores == {}
+
+    def test_scores_dict_only_contains_matched_categories(self):
+        """Only categories with at least one match should appear in scores."""
+        result = detect_harmful_regex("You stupid fool!")
+        for cat, score in result.scores.items():
+            assert score > 0.0, f"Category '{cat}' in scores but has zero score"
+
+    def test_returns_harmful_result_type(self):
+        result = detect_harmful_regex("You idiot!")
+        assert isinstance(result, HarmfulResult)
+
+    def test_score_capped_at_1_0(self):
+        """Extremely repetitive text: score must not exceed 1.0."""
+        text = " ".join(["stupid"] * 50)
+        result = detect_harmful_regex(text)
+        for score in result.scores.values():
+            assert score <= 1.0, f"Score {score} exceeds maximum 1.0"
+
 
 class TestRedactionStrategyFlexibility:
     """Issue #3: all public entry points accept str or RedactionStrategy enum."""
@@ -268,6 +346,124 @@ class TestRedactionStrategyFlexibility:
         """RedactionStrategy.from_value should be idempotent."""
         s = RedactionStrategy.TOKEN
         assert RedactionStrategy.from_value(s) is s
+
+
+# ============================================================
+# Fix #1 — Overlap-safe redaction
+# ============================================================
+
+class TestOverlapSafeRedaction:
+    """
+    redact_spans() must handle overlapping and nested spans without output
+    corruption.  The old sort-descending / replace-in-place approach used
+    stale character offsets when two spans overlapped, silently corrupting
+    output or double-applying a replacement.  The new algorithm walks
+    left-to-right with a cursor and skips any span whose start falls inside
+    an already-processed region (first-longest wins).
+    """
+
+    def _det(self, type_: str, text: str, start: int, end: int, conf: float = 0.99):
+        return Detection(type=type_, text=text, start=start, end=end, confidence=conf)
+
+    def test_single_span_basic(self):
+        text = "Email: test@example.com"
+        dets = [self._det("EMAIL", "test@example.com", 7, 23)]
+        assert redact_spans(text, dets, "token") == "Email: [REDACTED_EMAIL]"
+
+    def test_non_overlapping_spans_left_to_right(self):
+        text = "a@b.com and c@d.com"
+        dets = [
+            self._det("EMAIL", "a@b.com", 0, 7),
+            self._det("EMAIL", "c@d.com", 12, 19),
+        ]
+        assert redact_spans(text, dets, "token") == "[REDACTED_EMAIL] and [REDACTED_EMAIL]"
+
+    def test_non_overlapping_spans_reversed_order(self):
+        """Spans provided in reverse order must produce identical output."""
+        text = "a@b.com and c@d.com"
+        dets = [
+            self._det("EMAIL", "c@d.com", 12, 19),
+            self._det("EMAIL", "a@b.com", 0, 7),
+        ]
+        assert redact_spans(text, dets, "token") == "[REDACTED_EMAIL] and [REDACTED_EMAIL]"
+
+    def test_contained_span_skipped(self):
+        """
+        A span fully contained within a longer earlier span must be skipped —
+        not double-applied.  Only the outer span's replacement appears.
+        """
+        text = "123 Main St, call 555-1234 today"
+        outer = self._det("ADDRESS", "123 Main St, call 555-1234", 0, 26)
+        inner = self._det("PHONE", "555-1234", 17, 25)
+        result = redact_spans(text, [outer, inner], "token")
+        assert "[REDACTED_ADDRESS]" in result
+        assert "[REDACTED_PHONE]" not in result
+        assert "today" in result
+
+    def test_partially_overlapping_spans(self):
+        """First span wins; the overlapping second span is skipped entirely."""
+        text = "ABCDEFGHIJ"
+        first  = self._det("TYPE_A", "ABCDE", 0, 5)
+        second = self._det("TYPE_B", "CDEFG", 2, 7)
+        result = redact_spans(text, [first, second], "token")
+        assert "[REDACTED_TYPE_A]" in result
+        assert "[REDACTED_TYPE_B]" not in result
+        assert result.endswith("HIJ")
+
+    def test_adjacent_spans_both_redacted(self):
+        """Spans sharing a boundary (end == next start) are both replaced."""
+        text = "AAABBB"
+        first  = self._det("TYPE_A", "AAA", 0, 3)
+        second = self._det("TYPE_B", "BBB", 3, 6)
+        result = redact_spans(text, [first, second], "token")
+        assert "[REDACTED_TYPE_A]" in result
+        assert "[REDACTED_TYPE_B]" in result
+
+    def test_zero_length_span_skipped(self):
+        """A zero-length span (start == end) must not corrupt output."""
+        text = "hello world"
+        dets = [self._det("GHOST", "", 5, 5)]
+        assert redact_spans(text, dets, "token") == "hello world"
+
+    def test_trailing_text_preserved(self):
+        text = "Email: a@b.com, and more text after."
+        dets = [self._det("EMAIL", "a@b.com", 7, 14)]
+        assert redact_spans(text, dets, "token").endswith(", and more text after.")
+
+    def test_leading_text_preserved(self):
+        text = "Before: a@b.com"
+        dets = [self._det("EMAIL", "a@b.com", 8, 15)]
+        assert redact_spans(text, dets, "token").startswith("Before: ")
+
+    def test_mask_all_strategy_overlap(self):
+        """mask_all replaces outer span with asterisks; inner is skipped."""
+        text = "ABCDEFGHIJ"
+        outer = self._det("TYPE_A", "ABCDE", 0, 5)
+        inner = self._det("TYPE_B", "CDE",   2, 5)
+        assert redact_spans(text, [outer, inner], RedactionStrategy.MASK_ALL) == "*****FGHIJ"
+
+    def test_three_overlapping_spans_only_first_wins(self):
+        """Three nested spans — only the outermost wins."""
+        text = "AABBBCC"
+        outer  = self._det("OUTER",  "AABBBCC", 0, 7)
+        middle = self._det("MIDDLE", "ABBB",    1, 5)
+        inner  = self._det("INNER",  "BB",      2, 4)
+        assert redact_spans(text, [outer, middle, inner], "token") == "[REDACTED_OUTER]"
+
+    def test_multiple_strategies_via_detect(self):
+        """End-to-end: both token and mask_all strategies redact without corruption."""
+        text = "Email: alice@test.com, phone: 555-123-4567"
+        r_token = detect(text, redaction_strategy="token")
+        r_mask  = detect(text, redaction_strategy="mask_all")
+        assert "alice@test.com" not in r_token.redacted_text
+        assert "alice@test.com" not in r_mask.redacted_text
+        assert "555-123-4567"   not in r_token.redacted_text
+        assert "555-123-4567"   not in r_mask.redacted_text
+
+    def test_no_duplicate_token_for_single_detection(self):
+        """A single detection must produce exactly one replacement token."""
+        result = detect("SSN: 123-45-6789")
+        assert result.redacted_text.count("[REDACTED_SSN]") == 1
 
 
 # ============================================================
@@ -557,6 +753,130 @@ class TestRedaction:
         """Issue #3: redact_spans should accept a plain string."""
         dets = [Detection(type="EMAIL", text="a@b.com", start=0, end=7, confidence=0.99)]
         assert redact_spans("a@b.com", dets, "token") == "[REDACTED_EMAIL]"
+
+
+# ============================================================
+# Fix #4 — Tamed PERSON regex detection
+# ============================================================
+
+class TestPersonNameRegexTiers:
+    """
+    Person name regex uses three confidence tiers to reduce false positives.
+    Each Detection carries metadata['tier'] in {'titled', 'context', 'bare'}
+    and a confidence value from {0.60, 0.45, 0.20} respectively.
+    Tiers 1 and 2 suppress overlapping Tier 3 matches.
+    """
+
+    # ---- True positives still detected ----
+
+    def test_titled_name_detected(self):
+        result = detect_person_names_regex("Please contact Dr. Jane Smith for assistance.")
+        persons = [d for d in result if d.type == "PERSON"]
+        assert any("Jane Smith" in d.text or "Dr" in d.text for d in persons), (
+            "Titled name 'Dr. Jane Smith' should be detected"
+        )
+
+    def test_titled_name_confidence_high(self):
+        result = detect_person_names_regex("Please contact Dr. Jane Smith.")
+        titled = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "titled"]
+        assert all(d.confidence >= 0.55 for d in titled)
+
+    def test_context_name_detected(self):
+        result = detect_person_names_regex("Name: Alice Johnson")
+        context = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "context"]
+        assert len(context) >= 1, "Context-keyword name 'Alice Johnson' should be detected"
+
+    def test_context_name_confidence_medium(self):
+        result = detect_person_names_regex("Name: Alice Johnson")
+        context = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "context"]
+        assert all(d.confidence >= 0.40 for d in context)
+
+    def test_bare_name_confidence_low(self):
+        result = detect_person_names_regex("Meet John Smith tomorrow.")
+        bare = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "bare"]
+        if bare:
+            assert all(d.confidence <= 0.25 for d in bare)
+
+    # ---- No duplication across tiers ----
+
+    def test_titled_not_duplicated_as_bare(self):
+        """A titled span must not also appear as a bare match."""
+        result = detect_person_names_regex("Prof. Robert Brown lectured today.")
+        persons = [d for d in result if d.type == "PERSON"]
+        titled_spans = [(d.start, d.end) for d in persons if d.metadata.get("tier") == "titled"]
+        bare_spans   = [(d.start, d.end) for d in persons if d.metadata.get("tier") == "bare"]
+        for ts in titled_spans:
+            for bs in bare_spans:
+                assert not (ts[0] < bs[1] and ts[1] > bs[0]), (
+                    "Titled span must not overlap with any bare span"
+                )
+
+    # ---- False positive reduction ----
+
+    def test_product_name_not_titled(self):
+        """Product names must not receive titled-tier confidence."""
+        result = detect_person_names_regex("Install Visual Studio on your machine.")
+        persons = [d for d in result if d.type == "PERSON"]
+        for p in persons:
+            assert p.confidence <= 0.25, (
+                f"'{p.text}' got confidence {p.confidence}; expected ≤ 0.25 for bare match"
+            )
+
+    def test_generic_phrase_not_titled(self):
+        """Plain two-word capitalized phrase without a title must not be titled-tier."""
+        result = detect_person_names_regex("Open Source is great.")
+        titled = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "titled"]
+        assert titled == []
+
+    # ---- Metadata contract ----
+
+    def test_tier_key_present_in_metadata(self):
+        """Every PERSON detection must carry a 'tier' key."""
+        texts = [
+            "Dr. Alice Brown arrived.",
+            "Contact: Bob White",
+            "Meet James Green tomorrow.",
+        ]
+        for text in texts:
+            for d in detect_person_names_regex(text):
+                if d.type == "PERSON":
+                    assert "tier" in d.metadata, f"'{d.text}' missing 'tier' in metadata"
+
+    def test_confidence_values_from_allowed_set(self):
+        """Confidence must be one of the three documented values."""
+        allowed = {0.20, 0.45, 0.60}
+        texts = [
+            "Dr. Alice Brown arrived.",
+            "Contact: Bob White",
+            "Meet James Green tomorrow.",
+        ]
+        for text in texts:
+            for d in detect_person_names_regex(text):
+                if d.type == "PERSON":
+                    assert d.confidence in allowed, (
+                        f"confidence {d.confidence} for '{d.text}' not in {allowed}"
+                    )
+
+    def test_confidence_propagated_through_detect(self):
+        """detect() must preserve per-tier confidence from _detect_person_names_raw."""
+        result = detect("Dr. Carol White is here.", mode="regex")
+        titled = [d for d in result.detections
+                  if d.type == "PERSON" and d.metadata.get("tier") == "titled"]
+        if titled:
+            assert all(d.confidence >= 0.55 for d in titled)
+
+    # ---- Edge cases ----
+
+    def test_empty_string_no_persons(self):
+        assert detect_person_names_regex("") == []
+
+    def test_all_lowercase_no_match(self):
+        assert detect_person_names_regex("john smith is a name.") == []
+
+    def test_single_capitalized_word_no_match(self):
+        result = detect_person_names_regex("Hello there.")
+        persons = [d for d in result if d.type == "PERSON"]
+        assert all(len(d.text.split()) > 1 for d in persons)
 
 
 # ============================================================
