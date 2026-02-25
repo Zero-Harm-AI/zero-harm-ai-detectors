@@ -53,13 +53,6 @@ AI_MODE_CONFIG = InputConfig(
     max_line_length=10_000,
 )
 
-# API / backend proxy: conservative limits for untrusted network input
-API_MODE_CONFIG = InputConfig(
-    max_length=50_000,
-    max_line_length=5_000,
-)
-
-
 def validate_input(
     text: str,
     config: Optional[InputConfig] = None,
