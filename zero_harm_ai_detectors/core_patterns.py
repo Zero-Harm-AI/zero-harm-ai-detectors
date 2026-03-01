@@ -367,11 +367,7 @@ class HarmfulResult:
 
     Kept as its own type (not List[Detection]) because it represents an
     aggregate classification over the whole text rather than a set of
-    located spans.  Callers that previously called detect_harmful_regex()
-    or HarmfulContentDetector.detect() should migrate to the renamed
-    detect_harmful_regex() / HarmfulContentDetector.classify().
-
-    The dict-compatible to_dict() method eases migration.
+    located spans.
     """
     harmful: bool
     severity: str           # "none" | "low" | "medium" | "high"
@@ -405,24 +401,13 @@ class DetectionResult:
             grouped[det.type].append(det.to_dict())
 
         return {
-            "original": self.original_text,
-            "redacted": self.redacted_text,
+            "original_text": self.original_text,
+            "redacted_text": self.redacted_text,
             "detections": grouped,
             "detection_count": len(self.detections),
             "mode": self.mode,
             "harmful": self.harmful,
             "harmful_scores": self.harmful_scores,
-            "severity": self.severity,
-        }
-
-    def to_legacy_dict(self) -> Dict[str, Any]:
-        """Backward-compatible dict with flat detections list."""
-        return {
-            "original": self.original_text,
-            "redacted": self.redacted_text,
-            "detections": [d.to_dict() for d in self.detections],
-            "mode": self.mode,
-            "harmful": self.harmful,
             "severity": self.severity,
         }
 

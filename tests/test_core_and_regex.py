@@ -3,7 +3,6 @@ Tests for core patterns, validators, and regex detection.
 
 Covers all improvements from the v1.0 audit:
   #1  detect_harmful_regex returns HarmfulResult, not a dict
-  #1  detect_harmful_regex emits DeprecationWarning (deprecated alias)
   #2  ai_config param name is consistent across public APIs
   #3  redaction_strategy accepts both str and RedactionStrategy enum
   #4  mode is case-insensitive and whitespace-tolerant
@@ -19,7 +18,6 @@ Regression tests for targeted fixes:
 
 File: tests/test_core_and_regex.py
 """
-import warnings
 
 import pytest
 from zero_harm_ai_detectors import (
@@ -56,6 +54,7 @@ from zero_harm_ai_detectors import (
     InputConfig,
     InputValidationError,
     InputTooLongError,
+    AI_AVAILABLE,
 )
 from zero_harm_ai_detectors.core_patterns import redact_spans, apply_redaction
 
@@ -494,6 +493,10 @@ class TestModeNormalization:
         with pytest.raises(ValueError):
             detect("test", mode="INVALID")
 
+    def test_non_string_mode_raises_clean_value_error(self):
+        with pytest.raises(ValueError, match="mode must be a string"):
+            detect("test@example.com", mode=123)  # type: ignore[arg-type]
+
 
 # ============================================================
 # Issue #6 — AI_AVAILABLE check is cheap (importlib-based)
@@ -510,6 +513,16 @@ class TestAIAvailableCheck:
     def test_ai_available_is_bool(self):
         from zero_harm_ai_detectors import AI_AVAILABLE
         assert isinstance(AI_AVAILABLE, bool)
+
+    def test_ai_exports_raise_import_error_when_ai_missing(self):
+        if AI_AVAILABLE:
+            pytest.skip("AI dependencies installed; missing-dependency stub path not active")
+
+        from zero_harm_ai_detectors import detect_all_ai, get_pipeline
+        with pytest.raises(ImportError):
+            detect_all_ai("test@example.com")
+        with pytest.raises(ImportError):
+            get_pipeline()
 
 
 # ============================================================
@@ -930,7 +943,17 @@ class TestUnifiedDetect:
 
     def test_to_dict_format(self):
         d = detect("Email: test@example.com").to_dict()
-        assert all(k in d for k in ("original", "redacted", "detections", "mode", "harmful", "severity"))
+        assert all(
+            k in d
+            for k in (
+                "original_text",
+                "redacted_text",
+                "detections",
+                "mode",
+                "harmful",
+                "severity",
+            )
+        )
         assert d["mode"] == "regex"
 
     def test_empty_string_returns_empty_result(self):
@@ -983,6 +1006,12 @@ class TestDetectionResult:
         d = result.to_dict()
         assert "EMAIL" in d["detections"]
         assert len(d["detections"]["EMAIL"]) == 2
+
+    def test_to_dict_uses_canonical_text_keys(self):
+        d = detect("Email: test@example.com").to_dict()
+        assert d["original_text"] == "Email: test@example.com"
+        assert "original" not in d
+        assert "redacted" not in d
 
 
 # ============================================================

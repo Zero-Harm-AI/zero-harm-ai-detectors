@@ -48,6 +48,13 @@ from .regex_detectors import (
 logger = logging.getLogger(__name__)
 
 
+def _ai_dependency_import_error() -> ImportError:
+    return ImportError(
+        "AI dependencies not available. "
+        "Install with: pip install 'zero_harm_ai_detectors[ai]'"
+    )
+
+
 # ============================================================
 # Availability check — uses importlib.util so we never pay the
 # cost of importing torch/transformers just to check presence.
@@ -82,6 +89,7 @@ class AIConfig:
     harmful_threshold: float = 0.5
     device: str = "cpu"   # "cpu" or "cuda"
     max_length: int = 512
+    error_handling: str = "raise"  # "raise" | "open" | "closed"
 
 
 # ============================================================
@@ -111,6 +119,36 @@ class NERDetector:
             )
         self.config = config or AIConfig()
         self._pipeline = None
+
+    def _handle_error(self, exc: Exception) -> List[Detection]:
+        mode = str(self.config.error_handling).strip().lower()
+        if mode not in {"raise", "open", "closed"}:
+            raise ValueError(
+                "AIConfig.error_handling must be one of: 'raise', 'open', 'closed'."
+            )
+        if mode == "raise":
+            raise RuntimeError("NER inference failed.") from exc
+
+        if mode == "closed":
+            logger.warning("NERDetector failed in fail-closed mode: %s", exc)
+            return [
+                Detection(
+                    type=DetectionType.PERSON.value,
+                    text="[MODEL_ERROR]",
+                    start=0,
+                    end=0,
+                    confidence=1.0,
+                    metadata={
+                        "method": "ai_ner",
+                        "error": str(exc),
+                        "error_component": "ner",
+                        "fail_mode": "closed",
+                    },
+                )
+            ]
+
+        logger.warning("NERDetector failed in fail-open mode: %s", exc)
+        return []
 
     @property
     def pipeline(self):
@@ -168,7 +206,7 @@ class NERDetector:
                         metadata={"method": "ai_ner", "model": self.config.ner_model},
                     ))
         except Exception as exc:
-            logger.debug("NERDetector._detect_raw failed: %s", exc)
+            return self._handle_error(exc)
 
         return detections
 
@@ -188,6 +226,26 @@ class HarmfulContentDetector:
             )
         self.config = config or AIConfig()
         self._pipeline = None
+
+    def _handle_error(self, exc: Exception) -> HarmfulResult:
+        mode = str(self.config.error_handling).strip().lower()
+        if mode not in {"raise", "open", "closed"}:
+            raise ValueError(
+                "AIConfig.error_handling must be one of: 'raise', 'open', 'closed'."
+            )
+        if mode == "raise":
+            raise RuntimeError("Harmful-content inference failed.") from exc
+
+        if mode == "closed":
+            logger.warning("HarmfulContentDetector failed in fail-closed mode: %s", exc)
+            return HarmfulResult(
+                harmful=True,
+                severity="high",
+                scores={"model_error": 1.0},
+            )
+
+        logger.warning("HarmfulContentDetector failed in fail-open mode: %s", exc)
+        return HarmfulResult(harmful=False, severity="none", scores={})
 
     @property
     def pipeline(self):
@@ -223,26 +281,6 @@ class HarmfulContentDetector:
         """
         text = validate_input(text, AI_MODE_CONFIG)
         return self._classify_raw(text)
-
-    # ---------------------------------------------------------------------------
-    # Deprecated alias — kept for one release cycle so existing callers don't
-    # silently break.  Remove in v2.0.
-    # ---------------------------------------------------------------------------
-    def detect(self, text: str) -> Dict[str, Any]:
-        """
-        Deprecated: use classify() instead.
-
-        Returns a plain dict for backward compatibility.
-        Will be removed in a future release.
-        """
-        import warnings
-        warnings.warn(
-            "HarmfulContentDetector.detect() is deprecated. "
-            "Use HarmfulContentDetector.classify() which returns a HarmfulResult.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.classify(text).to_dict()
 
     def _classify_raw(self, text: str) -> HarmfulResult:
         """
@@ -281,8 +319,7 @@ class HarmfulContentDetector:
             return HarmfulResult(harmful=is_harmful, severity=severity, scores=scores)
 
         except Exception as exc:
-            logger.debug("HarmfulContentDetector._classify_raw failed: %s", exc)
-            return HarmfulResult(harmful=False, severity="none", scores={})
+            return self._handle_error(exc)
 
 
 # ============================================================
@@ -301,6 +338,8 @@ class AIPipeline:
     """
 
     def __init__(self, ai_config: Optional[AIConfig] = None):
+        if not AI_AVAILABLE:
+            raise _ai_dependency_import_error()
         self.config = ai_config or AIConfig()
         self._ner_detector: Optional[NERDetector] = None
         self._harmful_detector: Optional[HarmfulContentDetector] = None
@@ -450,6 +489,8 @@ def get_pipeline(ai_config: Optional[AIConfig] = None) -> AIPipeline:
                    created with the given config (not cached).
     """
     global _default_pipeline
+    if not AI_AVAILABLE:
+        raise _ai_dependency_import_error()
 
     # Custom config → always return a fresh (uncached) pipeline so the caller
     # gets exactly the configuration they asked for.

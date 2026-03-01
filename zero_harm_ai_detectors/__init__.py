@@ -51,8 +51,6 @@ from .input_validation import (
     InputConfig,
     InputValidationError,
     InputTooLongError,
-    REGEX_MODE_CONFIG,
-    AI_MODE_CONFIG,
 )
 
 # ============================================================
@@ -94,13 +92,37 @@ try:
     )
 except ImportError:
     AI_AVAILABLE = False
-    check_ai_available = lambda: False
-    AIConfig = None
-    AIPipeline = None
-    NERDetector = None
-    HarmfulContentDetector = None
-    detect_all_ai = None
-    get_pipeline = None
+
+    def check_ai_available() -> bool:
+        return False
+
+    def _raise_ai_import_error() -> None:
+        raise ImportError(
+            "AI mode requires additional dependencies.\n"
+            "Install with: pip install 'zero_harm_ai_detectors[ai]'"
+        )
+
+    class AIConfig:  # type: ignore[no-redef]
+        def __init__(self, *args, **kwargs):
+            _raise_ai_import_error()
+
+    class AIPipeline:  # type: ignore[no-redef]
+        def __init__(self, *args, **kwargs):
+            _raise_ai_import_error()
+
+    class NERDetector:  # type: ignore[no-redef]
+        def __init__(self, *args, **kwargs):
+            _raise_ai_import_error()
+
+    class HarmfulContentDetector:  # type: ignore[no-redef]
+        def __init__(self, *args, **kwargs):
+            _raise_ai_import_error()
+
+    def detect_all_ai(*args, **kwargs):  # type: ignore[no-redef]
+        _raise_ai_import_error()
+
+    def get_pipeline(*args, **kwargs):  # type: ignore[no-redef]
+        _raise_ai_import_error()
 
 
 # ============================================================
@@ -148,16 +170,13 @@ def detect(
         InputValidationError: If text is None or looks like binary data.
         InputTooLongError:    If text exceeds the mode's max_length limit.
     """
+    if not isinstance(mode, str):
+        raise ValueError("mode must be a string: 'regex' or 'ai'.")
+
     # Normalize mode: strip whitespace, lowercase — prevents "AI" / " regex " failures
     mode = mode.strip().lower()
     if mode not in ("regex", "ai"):
         raise ValueError(f"Invalid mode: {mode!r}. Must be 'regex' or 'ai'.")
-
-    # Validate at the top-level entry point.  The individual detectors also
-    # validate, but doing it here gives a single clear error message and
-    # avoids the AI pipeline receiving bad input before we can report it.
-    _config = AI_MODE_CONFIG if mode == "ai" else REGEX_MODE_CONFIG
-    text = validate_input(text, _config)
 
     # Normalize redaction_strategy once here so both branches receive the enum
     strategy = RedactionStrategy.from_value(redaction_strategy)

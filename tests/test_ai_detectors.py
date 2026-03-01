@@ -5,7 +5,6 @@ These tests are skipped if AI dependencies are not installed.
 
 Covers:
   #1  HarmfulContentDetector.classify() returns HarmfulResult (not dict)
-  #1  HarmfulContentDetector.detect() is deprecated alias
   #2  ai_config param name is consistent (AIPipeline, get_pipeline, detect_all_ai)
   #4  mode='AI' / mode='Regex' (case-insensitive) works via unified detect()
   #5  _detect_raw / _classify_raw exist so AIPipeline avoids double-validation
@@ -18,8 +17,6 @@ File: tests/test_ai_detectors.py
 """
 import threading
 import time
-import warnings
-
 import pytest
 from zero_harm_ai_detectors import (
     detect,
