@@ -338,8 +338,6 @@ class AIPipeline:
     """
 
     def __init__(self, ai_config: Optional[AIConfig] = None):
-        if not AI_AVAILABLE:
-            raise _ai_dependency_import_error()
         self.config = ai_config or AIConfig()
         self._ner_detector: Optional[NERDetector] = None
         self._harmful_detector: Optional[HarmfulContentDetector] = None
@@ -489,8 +487,6 @@ def get_pipeline(ai_config: Optional[AIConfig] = None) -> AIPipeline:
                    created with the given config (not cached).
     """
     global _default_pipeline
-    if not AI_AVAILABLE:
-        raise _ai_dependency_import_error()
 
     # Custom config → always return a fresh (uncached) pipeline so the caller
     # gets exactly the configuration they asked for.

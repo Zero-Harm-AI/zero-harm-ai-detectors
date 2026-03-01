@@ -519,10 +519,10 @@ class TestAIAvailableCheck:
             pytest.skip("AI dependencies installed; missing-dependency stub path not active")
 
         from zero_harm_ai_detectors import detect_all_ai, get_pipeline
+        pipeline = get_pipeline()
+        assert pipeline is not None
         with pytest.raises(ImportError):
             detect_all_ai("test@example.com")
-        with pytest.raises(ImportError):
-            get_pipeline()
 
 
 # ============================================================
