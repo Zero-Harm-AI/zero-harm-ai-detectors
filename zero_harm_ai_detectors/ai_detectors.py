@@ -552,12 +552,12 @@ def get_pipeline(ai_config: Optional[AIConfig] = None) -> AIPipeline:
     # Slow path: first initialisation — acquire lock and double-check.
     with _pipeline_lock:
         if _default_pipeline is None:
-            if _has_transformers():
-                _default_pipeline = AIPipeline()
-            elif _has_spacy():
+            if _has_spacy() and not _has_transformers():
                 _default_pipeline = AIPipeline(AIConfig(backend="spacy"))
             else:
-                raise _ai_dependency_import_error()
+                # Keep get_pipeline() constructible even when AI deps are missing.
+                # Execution-time calls that require unavailable backends will raise.
+                _default_pipeline = AIPipeline()
     return _default_pipeline
 
 
