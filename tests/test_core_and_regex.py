@@ -946,6 +946,15 @@ class TestUnifiedDetect:
         assert result.original_text == ""
         assert result.detections == []
 
+    def test_ai_config_with_harmful_warns_on_non_default_model(self):
+        if not AI_AVAILABLE:
+            pytest.skip("AI dependencies required for harmful-model warning path")
+        from zero_harm_ai_detectors import AIConfig
+        cfg = AIConfig(harmful_model="bad/model")
+        with pytest.warns(UserWarning, match="Non-default harmful_model"):
+            result = detect("I hate you", targets=DetectTarget.HARMFUL, ai_config=cfg)
+        assert isinstance(result.harmful, bool)
+
 
 class TestDetectAllRegex:
     def test_mixed_content(self):

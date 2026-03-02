@@ -11,6 +11,7 @@ regex harmful classifier is used as fallback.
 import importlib.util
 import logging
 import threading
+import warnings
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Union
 
@@ -33,11 +34,13 @@ from .regex_detectors import (
     _detect_drivers_licenses_raw,
     _detect_mrn_raw,
     _detect_addresses_raw,
+    _detect_person_names_raw,
     _detect_secrets_raw,
     _detect_harmful_raw,
 )
 
 logger = logging.getLogger(__name__)
+REQUIRED_HARMFUL_MODEL = "unitary/multilingual-toxic-xlm-roberta"
 
 
 def _ai_dependency_import_error() -> ImportError:
@@ -86,7 +89,7 @@ class AIConfig:
     backend: str = "transformers"  # "transformers" | "spacy"
     ner_model: str = "dslim/bert-base-NER"
     spacy_model: str = "en_core_web_sm"
-    harmful_model: str = "unitary/multilingual-toxic-xlm-roberta"
+    harmful_model: str = REQUIRED_HARMFUL_MODEL
     ner_threshold: float = 0.70
     harmful_threshold: float = 0.5
     device: str = "cpu"   # "cpu" or "cuda"
@@ -141,6 +144,7 @@ class NERDetector:
                 "Install with: pip install 'zero_harm_ai_detectors[ai]'"
             )
         self._pipeline = None
+        self._spacy_fallback_pipeline = None
 
     def _handle_error(self, exc: Exception) -> List[Detection]:
         mode = str(self.config.error_handling).strip().lower()
@@ -203,6 +207,14 @@ class NERDetector:
                     ) from exc
         return self._pipeline
 
+    @property
+    def spacy_fallback_pipeline(self):
+        """Lazy-load a spaCy model for fallback when transformers NER fails."""
+        if self._spacy_fallback_pipeline is None:
+            import spacy
+            self._spacy_fallback_pipeline = spacy.load(self.config.spacy_model)
+        return self._spacy_fallback_pipeline
+
     def detect(self, text: str) -> List[Detection]:
         """
         Detect named entities in text.
@@ -222,43 +234,80 @@ class NERDetector:
         if not text.strip():
             return []
 
-        detections = []
         try:
             if self.config.backend == "spacy":
-                doc = self.pipeline(text[: self.config.max_length])
-                for ent in doc.ents:
-                    det_type = self.SPACY_LABEL_MAP.get(ent.label_)
-                    if det_type:
-                        detections.append(Detection(
-                            type=det_type,
-                            text=ent.text,
-                            start=ent.start_char,
-                            end=ent.end_char,
-                            confidence=0.85,
-                            metadata={
-                                "method": "ai_spacy",
-                                "model": self.config.spacy_model,
-                                "label": ent.label_,
-                            },
-                        ))
-            else:
-                results = self.pipeline(text[: self.config.max_length])
-                for entity in results:
-                    label = entity.get("entity_group", entity.get("entity", ""))
-                    det_type = self.LABEL_MAP.get(label)
-                    if det_type and entity["score"] >= self.config.ner_threshold:
-                        detections.append(Detection(
-                            type=det_type,
-                            text=entity["word"],
-                            start=entity["start"],
-                            end=entity["end"],
-                            confidence=entity["score"],
-                            metadata={"method": "ai_ner", "model": self.config.ner_model},
-                        ))
+                return self._detect_with_spacy(text)
+            return self._detect_with_transformers(text)
         except Exception as exc:
+            fallback = self._fallback_detect(text, exc)
+            if fallback is not None:
+                return fallback
             return self._handle_error(exc)
 
+    def _detect_with_transformers(self, text: str) -> List[Detection]:
+        detections: List[Detection] = []
+        results = self.pipeline(text[: self.config.max_length])
+        for entity in results:
+            label = entity.get("entity_group", entity.get("entity", ""))
+            det_type = self.LABEL_MAP.get(label)
+            if det_type and entity["score"] >= self.config.ner_threshold:
+                detections.append(Detection(
+                    type=det_type,
+                    text=entity["word"],
+                    start=entity["start"],
+                    end=entity["end"],
+                    confidence=entity["score"],
+                    metadata={"method": "ai_ner", "model": self.config.ner_model},
+                ))
         return detections
+
+    def _detect_with_spacy(self, text: str, fallback_mode: bool = False) -> List[Detection]:
+        detections: List[Detection] = []
+        pipeline = self.spacy_fallback_pipeline if fallback_mode else self.pipeline
+        doc = pipeline(text[: self.config.max_length])
+        for ent in doc.ents:
+            det_type = self.SPACY_LABEL_MAP.get(ent.label_)
+            if det_type:
+                detections.append(Detection(
+                    type=det_type,
+                    text=ent.text,
+                    start=ent.start_char,
+                    end=ent.end_char,
+                    confidence=0.85,
+                    metadata={
+                        "method": "ai_spacy",
+                        "model": self.config.spacy_model,
+                        "label": ent.label_,
+                    },
+                ))
+        return detections
+
+    def _fallback_detect(self, text: str, root_exc: Exception) -> Optional[List[Detection]]:
+        """
+        Fallback order for NER failures:
+        1) spaCy (if installed and current backend is transformers)
+        2) regex person-name detector
+        """
+        if self.config.backend == "transformers" and _has_spacy():
+            try:
+                detections = self._detect_with_spacy(text, fallback_mode=True)
+                for det in detections:
+                    det.metadata["fallback_from"] = "transformers"
+                logger.warning("Transformer NER failed; falling back to spaCy: %s", root_exc)
+                return detections
+            except Exception as spacy_exc:
+                logger.warning("SpaCy fallback failed after transformer error: %s", spacy_exc)
+
+        try:
+            detections = _detect_person_names_raw(text)
+            for det in detections:
+                det.metadata["method"] = "regex_fallback"
+                det.metadata["fallback_from"] = self.config.backend
+            logger.warning("AI NER failed; falling back to regex PERSON detection: %s", root_exc)
+            return detections
+        except Exception as regex_exc:
+            logger.warning("Regex fallback failed after AI NER error: %s", regex_exc)
+            return None
 
 
 # ============================================================
@@ -471,10 +520,30 @@ class AIPipeline:
 
         harmful_result = HarmfulResult(harmful=False, severity="none", scores={})
         if detect_harmful:
-            if _has_transformers():
-                harmful_result = self.harmful_detector._classify_raw(text)
-            else:
+            if self.config.harmful_model != REQUIRED_HARMFUL_MODEL:
+                warnings.warn(
+                    "Non-default harmful_model configured. "
+                    "Best-supported model is "
+                    f"'{REQUIRED_HARMFUL_MODEL}'. "
+                    "If model loading/inference fails, harmful detection falls back to regex.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            if not _has_transformers():
+                logger.warning(
+                    "Transformers unavailable for AI harmful detection; "
+                    "falling back to regex harmful detection."
+                )
                 harmful_result = _detect_harmful_raw(text)
+            else:
+                try:
+                    harmful_result = self.harmful_detector._classify_raw(text)
+                except Exception as exc:
+                    logger.warning(
+                        "AI harmful detection failed; falling back to regex harmful detection: %s",
+                        exc,
+                    )
+                    harmful_result = _detect_harmful_raw(text)
 
         # Deduplicate
         seen: set = set()

@@ -176,6 +176,10 @@ def detect(
     strategy = RedactionStrategy.from_value(redaction_strategy)
 
     if ai_config is not None:
+        backend = getattr(ai_config, "backend", "transformers")
+        if backend not in {"transformers", "spacy"}:
+            raise ValueError("AIConfig.backend must be 'transformers' or 'spacy'.")
+
         if not AI_AVAILABLE:
             raise ImportError(
                 "AI mode requires additional dependencies.\n"

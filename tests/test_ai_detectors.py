@@ -146,6 +146,12 @@ class TestAIConfigParamName:
         pipeline = AIPipeline(ai_config=config)
         assert pipeline.config is config
 
+    def test_harmful_target_warns_on_custom_harmful_model(self):
+        config = AIConfig(harmful_model="bad/model", device="cpu")
+        with pytest.warns(UserWarning, match="Non-default harmful_model"):
+            result = detect("I hate you", targets=DetectTarget.HARMFUL, ai_config=config)
+        assert isinstance(result, DetectionResult)
+
 
 # ============================================================
 # Issue #1 — HarmfulContentDetector.classify() returns HarmfulResult
