@@ -33,15 +33,15 @@ pip install 'zero_harm_ai_detectors[ai]'
 ## Quick Start
 
 ```python
-from zero_harm_ai_detectors import detect
+from zero_harm_ai_detectors import detect, AIConfig
 
 # Regex mode (default) — fast, great for structured data
 result = detect("Email: john@example.com, SSN: 123-45-6789")
 print(result.redacted_text)
 # → Email: [REDACTED_EMAIL], SSN: [REDACTED_SSN]
 
-# AI mode — better for names, locations, organisations
-result = detect("Contact John Smith at Microsoft in NYC", mode="ai")
+# AI mode — enabled when ai_config is provided
+result = detect("Contact John Smith at Microsoft in NYC", ai_config=AIConfig())
 print(result.detections)
 # → [Detection(PERSON, ...), Detection(ORGANIZATION, ...), Detection(LOCATION, ...)]
 ```
@@ -51,7 +51,8 @@ print(result.detections)
 Both modes return an identical `DetectionResult`:
 
 ```python
-result = detect(text, mode="regex")  # or mode="ai"
+result = detect(text)  # regex
+result_ai = detect(text, ai_config=AIConfig())  # ai
 
 result.original_text   # str   — original input
 result.redacted_text   # str   — sensitive content replaced
@@ -133,14 +134,16 @@ titled_only = [d for d in detections if d.metadata.get("tier") == "titled"]
 ```
 
 > **Tip:** For reliable person-name detection (85–95% accuracy) use
-> `detect(text, mode='ai')` instead. The regex tiers are best suited to
+> `detect(text, ai_config=AIConfig())` instead. The regex tiers are best suited to
 > structured forms and templated text where titles or context keywords are
 > consistently present.
 
 ### Names, locations, organisations (AI mode only)
 
 ```python
-result = detect("Dr. Jane Wilson visited Stanford University in Palo Alto", mode="ai")
+from zero_harm_ai_detectors import AIConfig
+
+result = detect("Dr. Jane Wilson visited Stanford University in Palo Alto", ai_config=AIConfig())
 
 for d in result.detections:
     print(f"{d.type}: {d.text} ({d.confidence:.0%})")
@@ -170,7 +173,9 @@ Twilio · SendGrid · npm · PyPI · Anthropic · Generic secrets (context + ent
 ## Harmful Content Detection
 
 ```python
-result = detect(text, detect_pii=False, detect_secrets=False)
+from zero_harm_ai_detectors import DetectTarget
+
+result = detect(text, targets=DetectTarget.HARMFUL)
 
 print(result.harmful)         # True / False
 print(result.severity)        # "none" | "low" | "medium" | "high"
@@ -202,14 +207,16 @@ detect(text, redaction_strategy="hash")      # Email: [HASH:a1b2c3d4e5f6]
 ## Selective Detection
 
 ```python
+from zero_harm_ai_detectors import DetectTarget
+
 # PII only
-result = detect(text, detect_secrets=False, detect_harmful=False)
+result = detect(text, targets=DetectTarget.PII)
 
 # Secrets only
-result = detect(text, detect_pii=False, detect_harmful=False)
+result = detect(text, targets=DetectTarget.SECRET)
 
-# Skip harmful check for speed
-result = detect(text, detect_harmful=False)
+# PII + Secrets
+result = detect(text, targets=DetectTarget.PII | DetectTarget.SECRET)
 ```
 
 ## AI Configuration
@@ -218,13 +225,14 @@ result = detect(text, detect_harmful=False)
 from zero_harm_ai_detectors import detect, AIConfig
 
 config = AIConfig(
+    backend="transformers",  # or "spacy"
     ner_model="dslim/bert-base-NER",
     ner_threshold=0.8,   # higher = fewer false positives
     harmful_threshold=0.6,
     device="cuda",       # or "cpu"
 )
 
-result = detect(text, mode="ai", ai_config=config)
+result = detect(text, ai_config=config)
 ```
 
 ## Architecture
@@ -252,17 +260,15 @@ result = detect(text, mode="ai", ai_config=config)
 ## Integration Example — GitHub App PR Scanner
 
 ```python
-from zero_harm_ai_detectors import detect, AI_AVAILABLE
+from zero_harm_ai_detectors import detect, AI_AVAILABLE, AIConfig, DetectTarget
 
 def scan_pr_diff(diff: str, is_paid_user: bool) -> dict:
-    mode = "ai" if (is_paid_user and AI_AVAILABLE) else "regex"
+    ai_config = AIConfig() if (is_paid_user and AI_AVAILABLE) else None
 
     result = detect(
         diff,
-        mode=mode,
-        detect_pii=True,
-        detect_secrets=True,
-        detect_harmful=False,
+        targets=DetectTarget.PII | DetectTarget.SECRET,
+        ai_config=ai_config,
     )
 
     blocking_types = {"API_KEY", "SECRET", "SSN", "CREDIT_CARD"}

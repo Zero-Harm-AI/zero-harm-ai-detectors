@@ -11,8 +11,9 @@ Usage:
     # Regex mode (default) - fast, great for structured data
     result = detect("Email: john@example.com")
 
-    # AI mode - better for names, locations, organizations
-    result = detect("Contact John Smith at Microsoft", mode="ai")
+    # AI mode - provide ai_config to enable AI backend
+    from zero_harm_ai_detectors import AIConfig
+    result = detect("Contact John Smith at Microsoft", ai_config=AIConfig())
 
     # Both return identical DetectionResult format!
 
@@ -29,6 +30,7 @@ from .core_patterns import (
     Detection,
     DetectionResult,
     DetectionType,
+    DetectTarget,
     HarmfulResult,
     # Redaction
     RedactionStrategy,
@@ -131,10 +133,7 @@ except ImportError:
 
 def detect(
     text: str,
-    mode: str = "regex",
-    detect_pii: bool = True,
-    detect_secrets: bool = True,
-    detect_harmful: bool = True,
+    targets: "Union[int, DetectTarget]" = DetectTarget.ALL,
     redaction_strategy: "Union[str, RedactionStrategy]" = "token",
     ai_config: Optional["AIConfig"] = None,
 ) -> DetectionResult:
@@ -143,52 +142,46 @@ def detect(
 
     Args:
         text: Input text to scan.
-        mode: "regex" (fast, pattern-based) or "ai" (slower, transformer-based).
-              Case-insensitive; leading/trailing whitespace is stripped.
-        detect_pii: Whether to detect PII.
-        detect_secrets: Whether to detect secrets/API keys.
-        detect_harmful: Whether to detect harmful content.
+        targets: Bitmask of detection targets (DetectTarget enum). Example:
+                 DetectTarget.PII | DetectTarget.HARMFUL
+        ai_config: Optional AIConfig. If provided, AI mode is used. If omitted,
+                   regex mode is used.
         redaction_strategy: "token", "mask_all", "mask_last4", or "hash".
                             Accepts either a plain string or a RedactionStrategy
                             enum value.  Unknown strings silently fall back to
                             "token".
-        ai_config: Optional AIConfig for AI mode customization.
 
     Returns:
         DetectionResult with:
             original_text (str)   - Original input
             redacted_text (str)   - Text with sensitive content replaced
             detections (list)     - List of Detection objects
-            mode (str)            - "regex" or "ai"
+            mode (str)            - "regex" or "ai" (auto-selected)
             harmful (bool)        - Whether harmful content was found
             harmful_scores (dict) - Per-category harm scores
             severity (str)        - "none" | "low" | "medium" | "high"
 
     Raises:
-        ValueError:   If mode is not "regex" or "ai" (after normalization).
-        ImportError:  If mode="ai" but AI dependencies are not installed.
+        ValueError:   If targets is not a valid DetectTarget bitmask.
+        ImportError:  If ai_config is provided but AI dependencies are not installed.
         InputValidationError: If text is None or looks like binary data.
         InputTooLongError:    If text exceeds the mode's max_length limit.
     """
-    if not isinstance(mode, str):
-        raise ValueError("mode must be a string: 'regex' or 'ai'.")
-
-    # Normalize mode: strip whitespace, lowercase — prevents "AI" / " regex " failures
-    mode = mode.strip().lower()
-    if mode not in ("regex", "ai"):
-        raise ValueError(f"Invalid mode: {mode!r}. Must be 'regex' or 'ai'.")
+    target_flags = DetectTarget.from_value(targets)
+    detect_pii = bool(target_flags & DetectTarget.PII)
+    detect_secrets = bool(target_flags & DetectTarget.SECRET)
+    detect_harmful = bool(target_flags & DetectTarget.HARMFUL)
 
     # Normalize redaction_strategy once here so both branches receive the enum
     strategy = RedactionStrategy.from_value(redaction_strategy)
 
-    if mode == "ai":
+    if ai_config is not None:
         if not AI_AVAILABLE:
             raise ImportError(
                 "AI mode requires additional dependencies.\n"
-                "Install with: pip install 'zero_harm_ai_detectors[ai]'\n"
-                "Or use the default regex mode: detect(text, mode='regex')"
+                "Install with: pip install 'zero_harm_ai_detectors[ai]'"
             )
-        pipeline = AIPipeline(ai_config) if ai_config else get_pipeline()
+        pipeline = get_pipeline(ai_config)
         return pipeline.detect(
             text,
             detect_pii=detect_pii,
@@ -228,6 +221,7 @@ __all__ = [
     "Detection",
     "DetectionResult",
     "DetectionType",
+    "DetectTarget",
     "HarmfulResult",
 
     # Redaction

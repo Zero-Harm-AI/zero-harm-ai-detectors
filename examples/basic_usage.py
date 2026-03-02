@@ -2,7 +2,7 @@
 """
 Zero Harm AI Detectors - Basic Usage Examples
 
-Demonstrates the unified API with mode='regex' (default) and mode='ai'.
+Demonstrates unified API: regex by default, AI when ai_config is provided.
 
 File: examples/basic_usage.py
 """
@@ -11,6 +11,8 @@ from zero_harm_ai_detectors import (
     DetectionResult,
     RedactionStrategy,
     AI_AVAILABLE,
+    AIConfig,
+    DetectTarget,
 )
 
 
@@ -116,11 +118,11 @@ def main():
     text = "Email john@test.com, API key sk-abc123def456abc123def456abc123def456"
 
     # PII only
-    result = detect(text, detect_pii=True, detect_secrets=False, detect_harmful=False)
+    result = detect(text, targets=DetectTarget.PII)
     print(f"PII only:     {[d.type for d in result.detections]}")
 
     # Secrets only
-    result = detect(text, detect_pii=False, detect_secrets=True, detect_harmful=False)
+    result = detect(text, targets=DetectTarget.SECRET)
     print(f"Secrets only: {[d.type for d in result.detections]}")
 
     # ================================================================
@@ -133,7 +135,7 @@ def main():
     text = "Contact John Smith at Microsoft in Seattle"
 
     if AI_AVAILABLE:
-        result = detect(text, mode="ai")
+        result = detect(text, ai_config=AIConfig())
         print(f"Input:    {text}")
         print(f"Mode:     {result.mode}")
         print(f"Found {len(result.detections)} detections:")
@@ -142,7 +144,7 @@ def main():
             print(f"  - {det.type}: '{det.text}' (method: {method})")
     else:
         print("AI mode not available. Using regex mode instead:")
-        result = detect(text, mode="regex")
+        result = detect(text)
         print(f"Regex found: {[d.type for d in result.detections]}")
         print("(Note: Regex mode has limited person name detection ~30%)")
 
@@ -160,10 +162,6 @@ def main():
     full = result.to_dict()
     print(f"to_dict() keys: {list(full.keys())}")
     print(f"  mode: {full['mode']}")
-
-    # Legacy format
-    legacy = result.to_legacy_dict()
-    print(f"to_legacy_dict(): {legacy}")
 
     # ================================================================
     # Summary

@@ -21,8 +21,10 @@ import pytest
 from zero_harm_ai_detectors import (
     detect,
     AI_AVAILABLE,
+    AIConfig,
     DetectionResult,
     HarmfulResult,
+    DetectTarget,
 )
 
 # Applied selectively below — only on classes that actually load model weights.
@@ -39,42 +41,50 @@ class TestAIMode:
     """Tests for AI mode detection."""
 
     def test_ai_mode_returns_detection_result(self):
-        result = detect("Contact John Smith", mode="ai")
+        result = detect("Contact John Smith", ai_config=AIConfig(device="cpu"))
         assert isinstance(result, DetectionResult)
         assert result.mode == "ai"
 
     def test_ai_mode_detects_person_names(self):
-        result = detect("Please contact John Smith for assistance", mode="ai")
+        result = detect("Please contact John Smith for assistance", ai_config=AIConfig(device="cpu"))
         persons = [d for d in result.detections if d.type == "PERSON"]
         assert len(persons) >= 1
 
     def test_ai_mode_detects_locations(self):
-        result = detect("Our office is in New York City", mode="ai")
+        result = detect("Our office is in New York City", ai_config=AIConfig(device="cpu"))
         locations = [d for d in result.detections if d.type == "LOCATION"]
         assert len(locations) >= 1
 
     def test_ai_mode_detects_organizations(self):
-        result = detect("I work at Microsoft", mode="ai")
+        result = detect("I work at Microsoft", ai_config=AIConfig(device="cpu"))
         orgs = [d for d in result.detections if d.type == "ORGANIZATION"]
         assert len(orgs) >= 1
 
     def test_ai_mode_still_detects_structured_pii(self):
-        result = detect("Email: test@example.com, Phone: 555-123-4567", mode="ai")
+        result = detect("Email: test@example.com, Phone: 555-123-4567", ai_config=AIConfig(device="cpu"))
         types = {d.type for d in result.detections}
         assert "EMAIL" in types
         assert "PHONE" in types
 
     def test_ai_mode_detects_secrets(self):
-        result = detect("API key: sk-1234567890abcdef1234567890abcdef", mode="ai")
+        result = detect("API key: sk-1234567890abcdef1234567890abcdef", ai_config=AIConfig(device="cpu"))
         types = {d.type for d in result.detections}
         assert "API_KEY" in types or "SECRET" in types
 
     def test_ai_mode_harmful_detection(self):
-        result = detect("I hate you so much!", mode="ai", detect_pii=False, detect_secrets=False)
+        result = detect(
+            "I hate you so much!",
+            ai_config=AIConfig(device="cpu"),
+            targets=DetectTarget.HARMFUL,
+        )
         assert result.harmful is True or result.severity != "none"
 
     def test_ai_mode_clean_text(self):
-        result = detect("Hello, how are you today?", mode="ai", detect_pii=False, detect_secrets=False)
+        result = detect(
+            "Hello, how are you today?",
+            ai_config=AIConfig(device="cpu"),
+            targets=DetectTarget.HARMFUL,
+        )
         assert result.harmful is False or result.severity == "none"
 
     def test_ai_mode_mixed_content(self):
@@ -84,30 +94,24 @@ class TestAIMode:
         Company: Acme Corporation
         Location: San Francisco, CA
         """
-        result = detect(text, mode="ai")
+        result = detect(text, ai_config=AIConfig(device="cpu"))
         types = {d.type for d in result.detections}
         assert "EMAIL" in types
         assert "PERSON" in types or "ORGANIZATION" in types
 
     def test_ai_mode_redaction(self):
-        result = detect("Contact John Smith at john@example.com", mode="ai")
+        result = detect("Contact John Smith at john@example.com", ai_config=AIConfig(device="cpu"))
         assert "[REDACTED_" in result.redacted_text
 
 
 # ============================================================
-# Issue #4 — case-insensitive mode in AI branch
+# AI mode routing
 # ============================================================
 
 @needs_ai
-class TestAIModeNormalization:
-    """Issue #4: detect(mode='AI') should work the same as mode='ai'."""
-
-    def test_uppercase_ai_mode(self):
-        result = detect("Contact John Smith at john@example.com", mode="AI")
-        assert result.mode == "ai"
-
-    def test_mixed_case_ai_mode(self):
-        result = detect("test@example.com", mode="Ai")
+class TestAIModeRouting:
+    def test_ai_config_enables_ai_mode(self):
+        result = detect("Contact John Smith at john@example.com", ai_config=AIConfig(device="cpu"))
         assert result.mode == "ai"
 
 
@@ -120,25 +124,24 @@ class TestAIConfigParamName:
     """Issue #2: ai_config should be the param name everywhere."""
 
     def test_detect_accepts_ai_config(self):
-        from zero_harm_ai_detectors import AIConfig
         config = AIConfig(ner_threshold=0.9, device="cpu")
-        result = detect("Contact John Smith", mode="ai", ai_config=config)
+        result = detect("Contact John Smith", ai_config=config)
         assert result.mode == "ai"
 
     def test_get_pipeline_accepts_ai_config(self):
-        from zero_harm_ai_detectors import AIConfig, get_pipeline
+        from zero_harm_ai_detectors import get_pipeline
         config = AIConfig(device="cpu")
         pipeline = get_pipeline(ai_config=config)
         assert pipeline is not None
 
     def test_detect_all_ai_accepts_ai_config(self):
-        from zero_harm_ai_detectors import AIConfig, detect_all_ai
+        from zero_harm_ai_detectors import detect_all_ai
         config = AIConfig(device="cpu")
         result = detect_all_ai("test@example.com", ai_config=config)
         assert isinstance(result, DetectionResult)
 
     def test_aipipeline_accepts_ai_config(self):
-        from zero_harm_ai_detectors import AIConfig, AIPipeline
+        from zero_harm_ai_detectors import AIPipeline
         config = AIConfig(device="cpu")
         pipeline = AIPipeline(ai_config=config)
         assert pipeline.config is config
@@ -309,16 +312,14 @@ class TestThreadSafeGetPipeline:
 @needs_ai
 class TestAIConfig:
     def test_custom_config(self):
-        from zero_harm_ai_detectors import AIConfig
         config = AIConfig(ner_threshold=0.9, device="cpu")
-        result = detect("Contact John Smith", mode="ai", ai_config=config)
+        result = detect("Contact John Smith", ai_config=config)
         assert result.mode == "ai"
 
     def test_high_threshold_reduces_detections(self):
-        from zero_harm_ai_detectors import AIConfig
         text = "Contact John Smith at Microsoft"
-        result_low = detect(text, mode="ai", ai_config=AIConfig(ner_threshold=0.5))
-        result_high = detect(text, mode="ai", ai_config=AIConfig(ner_threshold=0.99))
+        result_low = detect(text, ai_config=AIConfig(ner_threshold=0.5))
+        result_high = detect(text, ai_config=AIConfig(ner_threshold=0.99))
         assert len(result_high.detections) <= len(result_low.detections)
 
 
@@ -341,24 +342,24 @@ class TestAIPipeline:
 class TestAIvsRegexComparison:
     def test_both_modes_return_same_structure(self):
         text = "Contact john@example.com"
-        result_regex = detect(text, mode="regex")
-        result_ai = detect(text, mode="ai")
+        result_regex = detect(text)
+        result_ai = detect(text, ai_config=AIConfig(device="cpu"))
         for attr in ("original_text", "redacted_text", "detections", "mode"):
             assert hasattr(result_regex, attr)
             assert hasattr(result_ai, attr)
 
     def test_ai_detects_more_person_names(self):
         text = "Please contact John Smith or Sarah Johnson for help"
-        result_regex = detect(text, mode="regex")
-        result_ai = detect(text, mode="ai")
+        result_regex = detect(text)
+        result_ai = detect(text, ai_config=AIConfig(device="cpu"))
         regex_persons = [d for d in result_regex.detections if d.type == "PERSON"]
         ai_persons = [d for d in result_ai.detections if d.type == "PERSON"]
         assert len(ai_persons) >= len(regex_persons) or len(ai_persons) > 0
 
     def test_structured_pii_same_in_both_modes(self):
         text = "Email: test@example.com, SSN: 123-45-6789"
-        result_regex = detect(text, mode="regex")
-        result_ai = detect(text, mode="ai")
+        result_regex = detect(text)
+        result_ai = detect(text, ai_config=AIConfig(device="cpu"))
         regex_emails = [d for d in result_regex.detections if d.type == "EMAIL"]
         ai_emails = [d for d in result_ai.detections if d.type == "EMAIL"]
         assert len(regex_emails) == len(ai_emails)

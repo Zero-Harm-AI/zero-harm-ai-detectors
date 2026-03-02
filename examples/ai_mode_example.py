@@ -2,7 +2,7 @@
 """
 Zero Harm AI Detectors - AI Mode Examples
 
-AI mode (mode='ai') provides:
+AI mode (enabled via ai_config) provides:
 - Enhanced person name detection: 30% regex → 85-95% AI
 - Location detection: Not available in regex → 80-90% AI
 - Organization detection: Not available in regex → 75-85% AI
@@ -20,6 +20,8 @@ import sys
 from zero_harm_ai_detectors import (
     detect,
     AI_AVAILABLE,
+    AIConfig,
+    DetectTarget,
     DetectionResult,
 )
 
@@ -44,7 +46,7 @@ def main():
     text = "Please contact John Smith or Sarah Johnson for assistance"
 
     # Regex mode
-    result_regex = detect(text, mode="regex")
+    result_regex = detect(text)
     regex_persons = [d for d in result_regex.detections if d.type == "PERSON"]
     print(f"Regex mode: {len(regex_persons)} persons found")
     for p in regex_persons:
@@ -52,7 +54,7 @@ def main():
 
     # AI mode
     if AI_AVAILABLE:
-        result_ai = detect(text, mode="ai")
+        result_ai = detect(text, ai_config=AIConfig())
         ai_persons = [d for d in result_ai.detections if d.type == "PERSON"]
         print(f"\nAI mode: {len(ai_persons)} persons found")
         for p in ai_persons:
@@ -69,12 +71,12 @@ def main():
 
     text = "Our offices are in New York City, London, and Tokyo"
 
-    result_regex = detect(text, mode="regex")
+    result_regex = detect(text)
     regex_locs = [d for d in result_regex.detections if d.type == "LOCATION"]
     print(f"Regex mode: {len(regex_locs)} locations (regex can't detect these)")
 
     if AI_AVAILABLE:
-        result_ai = detect(text, mode="ai")
+        result_ai = detect(text, ai_config=AIConfig())
         ai_locs = [d for d in result_ai.detections if d.type == "LOCATION"]
         print(f"AI mode: {len(ai_locs)} locations found")
         for loc in ai_locs:
@@ -91,12 +93,12 @@ def main():
 
     text = "I work at Microsoft and previously worked at Google"
 
-    result_regex = detect(text, mode="regex")
+    result_regex = detect(text)
     regex_orgs = [d for d in result_regex.detections if d.type == "ORGANIZATION"]
     print(f"Regex mode: {len(regex_orgs)} organizations (regex can't detect these)")
 
     if AI_AVAILABLE:
-        result_ai = detect(text, mode="ai")
+        result_ai = detect(text, ai_config=AIConfig())
         ai_orgs = [d for d in result_ai.detections if d.type == "ORGANIZATION"]
         print(f"AI mode: {len(ai_orgs)} organizations found")
         for org in ai_orgs:
@@ -119,7 +121,7 @@ def main():
     """
 
     if AI_AVAILABLE:
-        result = detect(text, mode="ai")
+        result = detect(text, ai_config=AIConfig())
         
         print("AI-detected (NER model):")
         for d in result.detections:
@@ -131,7 +133,7 @@ def main():
             if d.metadata.get("method") == "regex":
                 print(f"  - {d.type}: '{d.text}'")
     else:
-        result = detect(text, mode="regex")
+        result = detect(text)
         print(f"Regex mode detected: {[d.type for d in result.detections]}")
 
     # ================================================================
@@ -142,9 +144,8 @@ def main():
     print("-" * 70)
 
     if AI_AVAILABLE:
-        from zero_harm_ai_detectors import AIConfig
-        
         config = AIConfig(
+            backend="transformers",
             ner_model="dslim/bert-base-NER",
             ner_threshold=0.8,  # Higher confidence threshold
             harmful_threshold=0.6,
@@ -158,7 +159,6 @@ def main():
         
         result = detect(
             "Contact Dr. Jane Wilson at Stanford University",
-            mode="ai",
             ai_config=config,
         )
         print(f"\nDetections with custom config:")
@@ -167,7 +167,7 @@ def main():
     else:
         print("AIConfig example:")
         print("  config = AIConfig(ner_threshold=0.8, device='cuda')")
-        print("  result = detect(text, mode='ai', ai_config=config)")
+        print("  result = detect(text, ai_config=config)")
 
     # ================================================================
     # Example 6: Harmful Content Detection
@@ -183,10 +183,10 @@ def main():
     ]
 
     for text in test_cases:
-        result_regex = detect(text, mode="regex", detect_pii=False, detect_secrets=False)
+        result_regex = detect(text, targets=DetectTarget.HARMFUL)
         
         if AI_AVAILABLE:
-            result_ai = detect(text, mode="ai", detect_pii=False, detect_secrets=False)
+            result_ai = detect(text, ai_config=AIConfig(), targets=DetectTarget.HARMFUL)
             print(f"'{text[:30]}...'")
             print(f"  Regex: harmful={result_regex.harmful}, severity={result_regex.severity}")
             print(f"  AI:    harmful={result_ai.harmful}, severity={result_ai.severity}")
@@ -210,13 +210,13 @@ def main():
         # Regex mode
         start = time.time()
         for _ in range(iterations):
-            detect(text, mode="regex")
+            detect(text)
         regex_time = (time.time() - start) / iterations * 1000
         
         # AI mode
         start = time.time()
         for _ in range(iterations):
-            detect(text, mode="ai")
+            detect(text, ai_config=AIConfig())
         ai_time = (time.time() - start) / iterations * 1000
         
         print(f"Average time per detection:")
@@ -235,13 +235,13 @@ def main():
     print("Summary: When to use each mode")
     print("-" * 70)
     print("""
-    Use mode='regex' when:
+    Use default detect() when:
     - Speed is critical (1-5ms)
     - Only detecting structured data (email, phone, SSN, secrets)
     - Running on resource-constrained systems
     - High-volume batch processing
     
-    Use mode='ai' when:
+    Use detect(..., ai_config=AIConfig()) when:
     - Accuracy for names/locations/orgs is important
     - Processing text with unstructured PII
     - Better harmful content analysis needed

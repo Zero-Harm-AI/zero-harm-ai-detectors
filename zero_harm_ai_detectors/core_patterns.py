@@ -14,7 +14,7 @@ import hashlib
 import math
 import re
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, IntFlag
 from typing import Any, Dict, List, Optional, Tuple
 
 
@@ -42,6 +42,26 @@ class DetectionType(Enum):
     SECRET = "SECRET"
     # Harmful
     HARMFUL = "HARMFUL"
+
+
+class DetectTarget(IntFlag):
+    """Detection targets for the unified detect() API."""
+    PII = 1
+    HARMFUL = 2
+    SECRET = 4
+    ALL = PII | HARMFUL | SECRET
+
+    @classmethod
+    def from_value(cls, value: "int | DetectTarget") -> "DetectTarget":
+        if isinstance(value, cls):
+            return value
+        try:
+            return cls(int(value))
+        except (TypeError, ValueError):
+            raise ValueError(
+                "targets must be a DetectTarget or int bitmask. "
+                "Use DetectTarget.PII | DetectTarget.HARMFUL | DetectTarget.SECRET."
+            )
 
 
 class RedactionStrategy(Enum):

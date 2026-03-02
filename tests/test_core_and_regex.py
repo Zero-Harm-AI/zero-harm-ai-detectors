@@ -27,6 +27,7 @@ from zero_harm_ai_detectors import (
     Detection,
     DetectionResult,
     DetectionType,
+    DetectTarget,
     HarmfulResult,
     # Redaction
     RedactionStrategy,
@@ -172,7 +173,7 @@ class TestOrchestrationValidation:
 
     def test_detect_rejects_too_long_regex(self):
         with pytest.raises(InputTooLongError):
-            detect("x" * 2_000_000, mode="regex")
+            detect("x" * 2_000_000)
 
     def test_detect_strips_null_bytes(self):
         result = detect("Email:\x00 test@example.com")
@@ -466,36 +467,21 @@ class TestOverlapSafeRedaction:
 
 
 # ============================================================
-# Issue #4 — mode is case-insensitive
+# Target enum normalization
 # ============================================================
 
-class TestModeNormalization:
-    """Issue #4: mode should accept 'AI', 'Regex', etc."""
-
-    def test_mode_uppercase_regex(self):
-        result = detect("test@example.com", mode="REGEX")
+class TestTargetNormalization:
+    def test_targets_enum(self):
+        result = detect("test@example.com", targets=DetectTarget.PII)
         assert result.mode == "regex"
 
-    def test_mode_mixed_case_regex(self):
-        result = detect("test@example.com", mode="Regex")
+    def test_targets_bitmask_int(self):
+        result = detect("test@example.com", targets=int(DetectTarget.PII))
         assert result.mode == "regex"
 
-    def test_mode_with_whitespace(self):
-        result = detect("test@example.com", mode="  regex  ")
-        assert result.mode == "regex"
-
-    def test_invalid_mode_still_raises(self):
-        with pytest.raises(ValueError, match="Invalid mode"):
-            detect("test", mode="invalid")
-
-    def test_invalid_mode_after_normalization(self):
-        """'INVALID' should still raise after .lower()."""
+    def test_invalid_targets_raise(self):
         with pytest.raises(ValueError):
-            detect("test", mode="INVALID")
-
-    def test_non_string_mode_raises_clean_value_error(self):
-        with pytest.raises(ValueError, match="mode must be a string"):
-            detect("test@example.com", mode=123)  # type: ignore[arg-type]
+            detect("test@example.com", targets="invalid")  # type: ignore[arg-type]
 
 
 # ============================================================
@@ -872,7 +858,7 @@ class TestPersonNameRegexTiers:
 
     def test_confidence_propagated_through_detect(self):
         """detect() must preserve per-tier confidence from _detect_person_names_raw."""
-        result = detect("Dr. Carol White is here.", mode="regex")
+        result = detect("Dr. Carol White is here.")
         titled = [d for d in result.detections
                   if d.type == "PERSON" and d.metadata.get("tier") == "titled"]
         if titled:
@@ -900,12 +886,13 @@ class TestUnifiedDetect:
     def test_default_mode_is_regex(self):
         assert detect("test@example.com").mode == "regex"
 
-    def test_explicit_regex_mode(self):
-        assert detect("test@example.com", mode="regex").mode == "regex"
-
-    def test_invalid_mode_raises(self):
-        with pytest.raises(ValueError, match="Invalid mode"):
-            detect("test", mode="invalid")
+    def test_ai_mode_when_ai_config_provided(self):
+        if not AI_AVAILABLE:
+            with pytest.raises(ImportError):
+                detect("test@example.com", ai_config=object())  # type: ignore[arg-type]
+        else:
+            from zero_harm_ai_detectors import AIConfig
+            assert detect("test@example.com", ai_config=AIConfig(device="cpu")).mode == "ai"
 
     def test_returns_detection_result(self):
         result = detect("Email: test@example.com")
@@ -917,8 +904,7 @@ class TestUnifiedDetect:
     def test_detect_pii_only(self):
         result = detect(
             "Email: test@example.com, key: sk-abc123def456abc123def456abc123def456",
-            detect_pii=True,
-            detect_secrets=False,
+            targets=DetectTarget.PII,
         )
         types = [d.type for d in result.detections]
         assert "EMAIL" in types
@@ -927,8 +913,7 @@ class TestUnifiedDetect:
     def test_detect_secrets_only(self):
         result = detect(
             "Email: test@example.com, key: sk-abc123def456abc123def456abc123def456",
-            detect_pii=False,
-            detect_secrets=True,
+            targets=DetectTarget.SECRET,
         )
         assert "EMAIL" not in [d.type for d in result.detections]
 

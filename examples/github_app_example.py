@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import List, Dict, Any
 import json
 
-from zero_harm_ai_detectors import detect, AI_AVAILABLE
+from zero_harm_ai_detectors import detect, AI_AVAILABLE, AIConfig, DetectTarget
 
 
 @dataclass
@@ -42,9 +42,9 @@ class PRScanner:
         Initialize scanner.
         
         Args:
-            use_ai: If True and AI available, uses mode='ai'
+            use_ai: If True and AI available, enables AI backend
         """
-        self.mode = "ai" if (use_ai and AI_AVAILABLE) else "regex"
+        self.ai_config = AIConfig() if (use_ai and AI_AVAILABLE) else None
     
     def scan_file(self, file: PRFile) -> ScanResult:
         """Scan a single file's diff."""
@@ -62,10 +62,8 @@ class PRScanner:
         # Run detection
         result = detect(
             additions,
-            mode=self.mode,
-            detect_pii=True,
-            detect_secrets=True,
-            detect_harmful=False,  # Not needed for code
+            targets=DetectTarget.PII | DetectTarget.SECRET,
+            ai_config=self.ai_config,
         )
         
         # Convert detections
@@ -126,7 +124,7 @@ class PRScanner:
         
         return {
             "pr_number": pr_number,
-            "mode_used": self.mode,
+            "mode_used": "ai" if self.ai_config is not None else "regex",
             "files_scanned": len(files),
             "files_with_issues": files_with_issues,
             "total_detections": total_detections,

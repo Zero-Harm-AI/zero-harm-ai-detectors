@@ -1,21 +1,12 @@
 """
-AI-enhanced detection (mode='ai').
+AI-enhanced detection.
 
-Uses transformer models for improved accuracy on:
-- Person names: 30% regex → 85-95% AI
-- Locations: not available in regex → 80-90% AI
-- Organisations: not available in regex → 75-85% AI
-- Harmful content: better contextual understanding
+NER backend options:
+- transformers (default)
+- spacy
 
-Structured data (email, phone, SSN, secrets) still uses regex (95%+ accuracy).
-
-Every public method validates its input before processing.
-Internal _*_raw helpers skip re-validation when the caller already validated.
-
-Requirements:
-    pip install zero_harm_ai_detectors[ai]
-
-File: zero_harm_ai_detectors/ai_detectors.py
+Harmful content model uses transformers when available; otherwise
+regex harmful classifier is used as fallback.
 """
 import importlib.util
 import logging
@@ -43,6 +34,7 @@ from .regex_detectors import (
     _detect_mrn_raw,
     _detect_addresses_raw,
     _detect_secrets_raw,
+    _detect_harmful_raw,
 )
 
 logger = logging.getLogger(__name__)
@@ -67,10 +59,18 @@ def check_ai_available() -> bool:
     Uses importlib.util.find_spec() so the check is cheap (~0.1ms)
     regardless of whether the packages are installed.
     """
+    return _has_transformers() or _has_spacy()
+
+
+def _has_transformers() -> bool:
     return (
         importlib.util.find_spec("torch") is not None
         and importlib.util.find_spec("transformers") is not None
     )
+
+
+def _has_spacy() -> bool:
+    return importlib.util.find_spec("spacy") is not None
 
 
 AI_AVAILABLE: bool = check_ai_available()
@@ -83,7 +83,9 @@ AI_AVAILABLE: bool = check_ai_available()
 @dataclass
 class AIConfig:
     """Configuration for AI models."""
+    backend: str = "transformers"  # "transformers" | "spacy"
     ner_model: str = "dslim/bert-base-NER"
+    spacy_model: str = "en_core_web_sm"
     harmful_model: str = "unitary/multilingual-toxic-xlm-roberta"
     ner_threshold: float = 0.70
     harmful_threshold: float = 0.5
@@ -110,6 +112,13 @@ class NERDetector:
         "B-ORG": DetectionType.ORGANIZATION.value,
         "I-ORG": DetectionType.ORGANIZATION.value,
     }
+    SPACY_LABEL_MAP = {
+        "PERSON": DetectionType.PERSON.value,
+        "PER": DetectionType.PERSON.value,
+        "ORG": DetectionType.ORGANIZATION.value,
+        "GPE": DetectionType.LOCATION.value,
+        "LOC": DetectionType.LOCATION.value,
+    }
 
     def __init__(self, config: Optional[AIConfig] = None):
         if not AI_AVAILABLE:
@@ -118,6 +127,19 @@ class NERDetector:
                 "Install with: pip install 'zero_harm_ai_detectors[ai]'"
             )
         self.config = config or AIConfig()
+        backend = self.config.backend.strip().lower()
+        if backend not in {"transformers", "spacy"}:
+            raise ValueError("AIConfig.backend must be 'transformers' or 'spacy'.")
+        if backend == "transformers" and not _has_transformers():
+            raise ImportError(
+                "Transformers backend requested but not installed. "
+                "Install with: pip install 'zero_harm_ai_detectors[ai]'"
+            )
+        if backend == "spacy" and not _has_spacy():
+            raise ImportError(
+                "SpaCy backend requested but not installed. "
+                "Install with: pip install 'zero_harm_ai_detectors[ai]'"
+            )
         self._pipeline = None
 
     def _handle_error(self, exc: Exception) -> List[Detection]:
@@ -154,21 +176,31 @@ class NERDetector:
     def pipeline(self):
         """Lazy-load the NER pipeline."""
         if self._pipeline is None:
-            from transformers import pipeline as hf_pipeline
-            try:
-                self._pipeline = hf_pipeline(
-                    "ner",
-                    model=self.config.ner_model,
-                    aggregation_strategy="simple",
-                    device=0 if self.config.device == "cuda" else -1,
-                )
-            except OSError as exc:
-                raise OSError(
-                    f"Failed to load NER model '{self.config.ner_model}'. "
-                    "This is usually a network error downloading from HuggingFace Hub. "
-                    "Check your internet connection or set HF_HUB_OFFLINE=1 to use "
-                    "a locally cached model."
-                ) from exc
+            if self.config.backend == "spacy":
+                import spacy
+                try:
+                    self._pipeline = spacy.load(self.config.spacy_model)
+                except OSError as exc:
+                    raise OSError(
+                        f"Failed to load spaCy model '{self.config.spacy_model}'. "
+                        "Install it with: python -m spacy download en_core_web_sm"
+                    ) from exc
+            else:
+                from transformers import pipeline as hf_pipeline
+                try:
+                    self._pipeline = hf_pipeline(
+                        "ner",
+                        model=self.config.ner_model,
+                        aggregation_strategy="simple",
+                        device=0 if self.config.device == "cuda" else -1,
+                    )
+                except OSError as exc:
+                    raise OSError(
+                        f"Failed to load NER model '{self.config.ner_model}'. "
+                        "This is usually a network error downloading from HuggingFace Hub. "
+                        "Check your internet connection or set HF_HUB_OFFLINE=1 to use "
+                        "a locally cached model."
+                    ) from exc
         return self._pipeline
 
     def detect(self, text: str) -> List[Detection]:
@@ -192,19 +224,37 @@ class NERDetector:
 
         detections = []
         try:
-            results = self.pipeline(text[: self.config.max_length])
-            for entity in results:
-                label = entity.get("entity_group", entity.get("entity", ""))
-                det_type = self.LABEL_MAP.get(label)
-                if det_type and entity["score"] >= self.config.ner_threshold:
-                    detections.append(Detection(
-                        type=det_type,
-                        text=entity["word"],
-                        start=entity["start"],
-                        end=entity["end"],
-                        confidence=entity["score"],
-                        metadata={"method": "ai_ner", "model": self.config.ner_model},
-                    ))
+            if self.config.backend == "spacy":
+                doc = self.pipeline(text[: self.config.max_length])
+                for ent in doc.ents:
+                    det_type = self.SPACY_LABEL_MAP.get(ent.label_)
+                    if det_type:
+                        detections.append(Detection(
+                            type=det_type,
+                            text=ent.text,
+                            start=ent.start_char,
+                            end=ent.end_char,
+                            confidence=0.85,
+                            metadata={
+                                "method": "ai_spacy",
+                                "model": self.config.spacy_model,
+                                "label": ent.label_,
+                            },
+                        ))
+            else:
+                results = self.pipeline(text[: self.config.max_length])
+                for entity in results:
+                    label = entity.get("entity_group", entity.get("entity", ""))
+                    det_type = self.LABEL_MAP.get(label)
+                    if det_type and entity["score"] >= self.config.ner_threshold:
+                        detections.append(Detection(
+                            type=det_type,
+                            text=entity["word"],
+                            start=entity["start"],
+                            end=entity["end"],
+                            confidence=entity["score"],
+                            metadata={"method": "ai_ner", "model": self.config.ner_model},
+                        ))
         except Exception as exc:
             return self._handle_error(exc)
 
@@ -219,9 +269,9 @@ class HarmfulContentDetector:
     """Harmful content detection using transformers."""
 
     def __init__(self, config: Optional[AIConfig] = None):
-        if not AI_AVAILABLE:
+        if not _has_transformers():
             raise ImportError(
-                "AI dependencies not available. "
+                "Transformers dependencies not available. "
                 "Install with: pip install 'zero_harm_ai_detectors[ai]'"
             )
         self.config = config or AIConfig()
@@ -421,8 +471,10 @@ class AIPipeline:
 
         harmful_result = HarmfulResult(harmful=False, severity="none", scores={})
         if detect_harmful:
-            # harmful detector uses _classify_raw (pre-validated)
-            harmful_result = self.harmful_detector._classify_raw(text)
+            if _has_transformers():
+                harmful_result = self.harmful_detector._classify_raw(text)
+            else:
+                harmful_result = _detect_harmful_raw(text)
 
         # Deduplicate
         seen: set = set()
@@ -500,7 +552,12 @@ def get_pipeline(ai_config: Optional[AIConfig] = None) -> AIPipeline:
     # Slow path: first initialisation — acquire lock and double-check.
     with _pipeline_lock:
         if _default_pipeline is None:
-            _default_pipeline = AIPipeline()
+            if _has_transformers():
+                _default_pipeline = AIPipeline()
+            elif _has_spacy():
+                _default_pipeline = AIPipeline(AIConfig(backend="spacy"))
+            else:
+                raise _ai_dependency_import_error()
     return _default_pipeline
 
 

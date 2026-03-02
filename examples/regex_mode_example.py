@@ -2,7 +2,7 @@
 """
 Zero Harm AI Detectors - Regex Mode Examples
 
-Regex mode (mode='regex') provides:
+Regex mode (default detect()) provides:
 - Fast detection (1-5ms per text)
 - 95%+ accuracy on structured data (email, phone, SSN, credit card, secrets)
 - ~30-40% accuracy on person names (use AI mode for better accuracy)
@@ -34,14 +34,14 @@ def main():
     print("=" * 70)
 
     # ================================================================
-    # Example 1: Using detect() with mode='regex' (default)
+    # Example 1: Using detect() default regex mode
     # ================================================================
     print("\n" + "-" * 70)
-    print("Example 1: detect() with mode='regex'")
+    print("Example 1: detect() default regex mode")
     print("-" * 70)
 
     text = "Email: john@example.com, Phone: 555-123-4567, SSN: 123-45-6789"
-    result = detect(text, mode="regex")  # mode="regex" is default
+    result = detect(text)
 
     print(f"Input: {text}")
     print(f"Mode:  {result.mode}")
@@ -143,7 +143,7 @@ def main():
 
     start = time.time()
     for _ in range(iterations):
-        detect(test_text, mode="regex")
+        detect(test_text)
     elapsed = time.time() - start
 
     print(f"Processed {iterations} texts in {elapsed:.3f}s")
