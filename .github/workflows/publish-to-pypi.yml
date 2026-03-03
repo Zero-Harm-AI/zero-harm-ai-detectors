@@ -36,7 +36,7 @@ jobs:
     
     - name: Run regex and core pattern tests
       run: |
-        pytest tests/test_regex_detectors.py tests/test_core_patterns.py -v --cov=zero_harm_ai_detectors --cov-report=xml
+        pytest tests/test_core_and_regex.py -v --cov=zero_harm_ai_detectors --cov-report=xml
     
     - name: Lint with flake8
       run: |
@@ -80,6 +80,7 @@ jobs:
   publish:
     needs: [test-basic, test-ai]
     runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
     
     steps:
     - uses: actions/checkout@v4
@@ -111,7 +112,7 @@ jobs:
         TWINE_USERNAME: __token__
         TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
       run: |
-        twine upload --repository testpypi dist/* --skip-existing || true
+        twine upload --repository testpypi dist/* --skip-existing
       continue-on-error: true
     
     - name: Publish to PyPI
@@ -143,6 +144,7 @@ jobs:
   trigger-backend-update:
     needs: publish
     runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
     
     steps:
     - name: Extract version
