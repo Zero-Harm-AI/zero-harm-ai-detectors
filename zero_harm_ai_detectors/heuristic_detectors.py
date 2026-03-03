@@ -1,5 +1,5 @@
 """
-Regex-based detection (mode='regex').
+Heuristic-based detection (mode='heuristic').
 
 Fast pattern matching for structured data with 95%+ accuracy on:
 - Email, phone, SSN, credit card, bank account
@@ -9,9 +9,9 @@ Fast pattern matching for structured data with 95%+ accuracy on:
 
 Every public function validates its input before processing.
 Internal _*_raw helpers accept pre-validated text and skip re-validation
-so that detect_all_regex() doesn't pay the validation cost N times.
+so that detect_all_heuristic() doesn't pay the validation cost N times.
 
-File: zero_harm_ai_detectors/regex_detectors.py
+File: zero_harm_ai_detectors/heuristic_detectors.py
 """
 from typing import Any, Dict, List, Union
 
@@ -39,71 +39,71 @@ from .core_patterns import (
     find_secrets,
     redact_spans,
 )
-from .input_validation import validate_input, REGEX_MODE_CONFIG
+from .input_validation import validate_input, HEURISTIC_MODE_CONFIG
 
 
 # ============================================================
 # Public individual detectors
-# Each validates input at entry before running any regex.
+# Each validates input at entry before running any heuristic.
 # ============================================================
 
 def detect_emails(text: str) -> List[Detection]:
     """Detect email addresses. Validates input before processing."""
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_emails_raw(text)
 
 
 def detect_phones(text: str) -> List[Detection]:
     """Detect phone numbers. Validates input before processing."""
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_phones_raw(text)
 
 
 def detect_ssns(text: str) -> List[Detection]:
     """Detect Social Security Numbers. Validates input before processing."""
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_ssns_raw(text)
 
 
 def detect_credit_cards(text: str) -> List[Detection]:
     """Detect credit card numbers with Luhn validation. Validates input before processing."""
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_credit_cards_raw(text)
 
 
 def detect_bank_accounts(text: str) -> List[Detection]:
     """Detect bank account and routing numbers. Validates input before processing."""
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_bank_accounts_raw(text)
 
 
 def detect_dob(text: str) -> List[Detection]:
     """Detect dates of birth. Validates input before processing."""
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_dob_raw(text)
 
 
 def detect_drivers_licenses(text: str) -> List[Detection]:
     """Detect driver's license numbers. Validates input before processing."""
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_drivers_licenses_raw(text)
 
 
 def detect_mrn(text: str) -> List[Detection]:
     """Detect medical record numbers. Validates input before processing."""
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_mrn_raw(text)
 
 
 def detect_addresses(text: str) -> List[Detection]:
     """Detect street addresses. Validates input before processing."""
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_addresses_raw(text)
 
 
-def detect_person_names_regex(text: str) -> List[Detection]:
+def detect_person_names_heuristic(text: str) -> List[Detection]:
     """
-    Detect person names using regex patterns.
+    Detect person names using heuristic patterns.
 
     Confidence levels returned:
       0.60 — title-prefixed name (Mr/Mrs/Dr/Prof etc.) — most reliable
@@ -113,27 +113,27 @@ def detect_person_names_regex(text: str) -> List[Detection]:
 
     Validates input before processing.
     """
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_person_names_raw(text)
 
 
-def detect_secrets_regex(text: str) -> List[Detection]:
+def detect_secrets_heuristic(text: str) -> List[Detection]:
     """
     Detect secrets and API keys using three-tier detection.
 
     Validates input before processing.
     """
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_secrets_raw(text)
 
 
-def detect_harmful_regex(text: str) -> HarmfulResult:
+def detect_harmful_heuristic(text: str) -> HarmfulResult:
     """
-    Classify harmful content using regex patterns.
+    Classify harmful content using heuristic patterns.
 
     Returns a HarmfulResult (not List[Detection]) because this is an
     aggregate classification over the whole text, not a set of located spans.
-    Use detect_all_regex() or detect() if you want harmful info merged into a
+    Use detect_all_heuristic() or detect() if you want harmful info merged into a
     DetectionResult alongside PII/secrets.
 
     Validates input before processing.
@@ -151,7 +151,7 @@ def detect_harmful_regex(text: str) -> HarmfulResult:
             severity (str)  — "none" | "low" | "medium" | "high"
             scores   (dict) — per-category normalised scores (0.0–1.0)
     """
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     return _detect_harmful_raw(text)
 
 
@@ -161,7 +161,7 @@ def detect_harmful_regex(text: str) -> HarmfulResult:
 # paying the validation cost for every individual detector.
 # ============================================================
 
-def detect_all_regex(
+def detect_all_heuristic(
     text: str,
     detect_pii: bool = True,
     detect_secrets: bool = True,
@@ -169,7 +169,7 @@ def detect_all_regex(
     redaction_strategy: "Union[str, RedactionStrategy]" = RedactionStrategy.TOKEN,
 ) -> DetectionResult:
     """
-    Run all regex-based detections in a single pass.
+    Run all heuristic-based detections in a single pass.
 
     Validates input once at entry; individual raw helpers called internally
     receive the already-validated string and skip re-validation.
@@ -189,9 +189,9 @@ def detect_all_regex(
 
     Raises:
         InputValidationError: If text is None or looks like binary data.
-        InputTooLongError:    If text exceeds REGEX_MODE_CONFIG.max_length.
+        InputTooLongError:    If text exceeds HEURISTIC_MODE_CONFIG.max_length.
     """
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     strategy = RedactionStrategy.from_value(redaction_strategy)
 
     if not text:
@@ -199,7 +199,7 @@ def detect_all_regex(
             original_text="",
             redacted_text="",
             detections=[],
-            mode="regex",
+            mode="heuristic",
         )
 
     all_detections: List[Detection] = []
@@ -242,7 +242,7 @@ def detect_all_regex(
         original_text=text,
         redacted_text=redact_spans(text, unique_detections, strategy),
         detections=unique_detections,
-        mode="regex",
+        mode="heuristic",
         harmful=is_harmful,
         harmful_scores=harmful_scores,
         severity=severity,
@@ -251,7 +251,7 @@ def detect_all_regex(
 
 # ============================================================
 # Private raw helpers
-# Accept pre-validated text — called only by detect_all_regex()
+# Accept pre-validated text — called only by detect_all_heuristic()
 # or by the public wrappers above after validation.
 # Not exported in __all__.
 # ============================================================

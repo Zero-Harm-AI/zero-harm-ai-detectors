@@ -6,7 +6,7 @@ NER backend options:
 - spacy
 
 Harmful content model uses transformers when available; otherwise
-regex harmful classifier is used as fallback.
+heuristic harmful classifier is used as fallback.
 """
 import importlib.util
 import logging
@@ -24,7 +24,7 @@ from .core_patterns import (
     redact_spans,
 )
 from .input_validation import validate_input, AI_MODE_CONFIG
-from .regex_detectors import (
+from .heuristic_detectors import (
     _detect_emails_raw,
     _detect_phones_raw,
     _detect_ssns_raw,
@@ -286,7 +286,7 @@ class NERDetector:
         """
         Fallback order for NER failures:
         1) spaCy (if installed and current backend is transformers)
-        2) regex person-name detector
+        2) heuristic person-name detector
         """
         if self.config.backend == "transformers" and _has_spacy():
             try:
@@ -430,7 +430,7 @@ class AIPipeline:
     Complete AI detection pipeline.
 
     Uses AI for: person names, locations, organisations, harmful content.
-    Uses regex for: email, phone, SSN, credit card, secrets (95%+ accuracy).
+    Uses heuristic for: email, phone, SSN, credit card, secrets (95%+ accuracy).
 
     Input is validated once at the top of detect(); sub-components receive
     pre-validated text via internal _*_raw methods to avoid re-validation.
@@ -454,7 +454,7 @@ class AIPipeline:
         return self._harmful_detector
 
     def _detect_structured_pii(self, text: str) -> List[Detection]:
-        """Run regex-based structured PII detection on pre-validated text."""
+        """Run heuristic-based structured PII detection on pre-validated text."""
         detections: List[Detection] = []
         detections.extend(_detect_emails_raw(text))
         detections.extend(_detect_phones_raw(text))
@@ -525,7 +525,7 @@ class AIPipeline:
                     "Non-default harmful_model configured. "
                     "Best-supported model is "
                     f"'{REQUIRED_HARMFUL_MODEL}'. "
-                    "If model loading/inference fails, harmful detection falls back to regex.",
+                    "If model loading/inference fails, harmful detection falls back to heuristic.",
                     UserWarning,
                     stacklevel=2,
                 )

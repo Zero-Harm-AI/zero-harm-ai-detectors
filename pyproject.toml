@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "zero_harm_ai_detectors"
 dynamic = ["version"]
-description = "Privacy & content safety detection with regex and AI modes"
+description = "Privacy & content safety detection with heuristic and AI modes"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [

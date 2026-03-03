@@ -2,7 +2,7 @@
 """
 Zero Harm AI Detectors - Basic Usage Examples
 
-Demonstrates unified API: regex by default, AI when ai_config is provided.
+Demonstrates unified API: heuristic by default, AI when ai_config is provided.
 
 File: examples/basic_usage.py
 """
@@ -25,14 +25,14 @@ def main():
         print("(Install with `pip install zero_harm_ai_detectors[ai]` for AI mode)\n")
 
     # ================================================================
-    # Example 1: Basic Detection (Regex Mode - Default)
+    # Example 1: Basic Detection (Heuristic Mode - Default)
     # ================================================================
     print("-" * 70)
-    print("Example 1: Basic Detection (mode='regex', default)")
+    print("Example 1: Basic Detection (mode='heuristic', default)")
     print("-" * 70)
 
     text = "Contact john.smith@example.com or call 555-123-4567"
-    result = detect(text)  # mode="regex" is default
+    result = detect(text)  # default heuristic path
 
     print(f"Input:    {text}")
     print(f"Redacted: {result.redacted_text}")
@@ -143,10 +143,10 @@ def main():
             method = det.metadata.get("method", "unknown")
             print(f"  - {det.type}: '{det.text}' (method: {method})")
     else:
-        print("AI mode not available. Using regex mode instead:")
+        print("AI mode not available. Using heuristic mode instead:")
         result = detect(text)
-        print(f"Regex found: {[d.type for d in result.detections]}")
-        print("(Note: Regex mode has limited person name detection ~30%)")
+        print(f"Heuristic found: {[d.type for d in result.detections]}")
+        print("(Note: Heuristic mode has limited person name detection ~30%)")
 
     # ================================================================
     # Example 8: Result Format Conversion
@@ -171,14 +171,14 @@ def main():
     print("-" * 70)
 
     print("""
-    | Feature          | mode='regex' | mode='ai'    |
+    | Feature          | mode='heuristic' | mode='ai'    |
     |------------------|--------------|--------------|
     | Speed            | 1-5ms        | 50-200ms     |
     | Email/Phone/SSN  | 95%+ ✓       | 95%+ ✓       |
     | Person Names     | ~30%         | ~90% ✓       |
     | Locations        | ❌           | ~85% ✓       |
     | Organizations    | ❌           | ~80% ✓       |
-    | Dependencies     | regex only   | transformers |
+    | Dependencies     | heuristic only   | transformers |
     """)
 
     print("=" * 70)

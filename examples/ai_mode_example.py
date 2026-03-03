@@ -3,12 +3,12 @@
 Zero Harm AI Detectors - AI Mode Examples
 
 AI mode (enabled via ai_config) provides:
-- Enhanced person name detection: 30% regex → 85-95% AI
-- Location detection: Not available in regex → 80-90% AI
-- Organization detection: Not available in regex → 75-85% AI
+- Enhanced person name detection: 30% heuristic → 85-95% AI
+- Location detection: Not available in heuristic → 80-90% AI
+- Organization detection: Not available in heuristic → 75-85% AI
 - Better harmful content analysis with contextual understanding
 
-Structured data (email, phone, SSN, secrets) still uses regex (95%+ accuracy).
+Structured data (email, phone, SSN, secrets) still uses heuristic (95%+ accuracy).
 
 Requirements:
     pip install 'zero_harm_ai_detectors[ai]'
@@ -34,22 +34,22 @@ def main():
     if not AI_AVAILABLE:
         print("\n⚠️  AI mode is NOT available!")
         print("Install with: pip install 'zero_harm_ai_detectors[ai]'")
-        print("\nShowing comparison with regex mode instead...\n")
+        print("\nShowing comparison with heuristic mode instead...\n")
 
     # ================================================================
     # Example 1: Person Name Detection Comparison
     # ================================================================
     print("-" * 70)
-    print("Example 1: Person Name Detection (Regex vs AI)")
+    print("Example 1: Person Name Detection (Heuristic vs AI)")
     print("-" * 70)
 
     text = "Please contact John Smith or Sarah Johnson for assistance"
 
-    # Regex mode
-    result_regex = detect(text)
-    regex_persons = [d for d in result_regex.detections if d.type == "PERSON"]
-    print(f"Regex mode: {len(regex_persons)} persons found")
-    for p in regex_persons:
+    # Heuristic mode
+    result_heuristic = detect(text)
+    heuristic_persons = [d for d in result_heuristic.detections if d.type == "PERSON"]
+    print(f"Heuristic mode: {len(heuristic_persons)} persons found")
+    for p in heuristic_persons:
         print(f"  - '{p.text}' (confidence: {p.confidence:.0%})")
 
     # AI mode
@@ -71,9 +71,9 @@ def main():
 
     text = "Our offices are in New York City, London, and Tokyo"
 
-    result_regex = detect(text)
-    regex_locs = [d for d in result_regex.detections if d.type == "LOCATION"]
-    print(f"Regex mode: {len(regex_locs)} locations (regex can't detect these)")
+    result_heuristic = detect(text)
+    heuristic_locs = [d for d in result_heuristic.detections if d.type == "LOCATION"]
+    print(f"Heuristic mode: {len(heuristic_locs)} locations (heuristic can't detect these)")
 
     if AI_AVAILABLE:
         result_ai = detect(text, ai_config=AIConfig())
@@ -93,9 +93,9 @@ def main():
 
     text = "I work at Microsoft and previously worked at Google"
 
-    result_regex = detect(text)
-    regex_orgs = [d for d in result_regex.detections if d.type == "ORGANIZATION"]
-    print(f"Regex mode: {len(regex_orgs)} organizations (regex can't detect these)")
+    result_heuristic = detect(text)
+    heuristic_orgs = [d for d in result_heuristic.detections if d.type == "ORGANIZATION"]
+    print(f"Heuristic mode: {len(heuristic_orgs)} organizations (heuristic can't detect these)")
 
     if AI_AVAILABLE:
         result_ai = detect(text, ai_config=AIConfig())
@@ -107,10 +107,10 @@ def main():
         print("AI mode: [Would detect 'Microsoft', 'Google']")
 
     # ================================================================
-    # Example 4: Mixed Content (AI + Regex Together)
+    # Example 4: Mixed Content (AI + Heuristic Together)
     # ================================================================
     print("\n" + "-" * 70)
-    print("Example 4: Mixed Content (AI enhances, regex handles structured)")
+    print("Example 4: Mixed Content (AI enhances, heuristic handles structured)")
     print("-" * 70)
 
     text = """
@@ -128,13 +128,13 @@ def main():
             if d.metadata.get("method") == "ai_ner":
                 print(f"  - {d.type}: '{d.text}'")
         
-        print("\nRegex-detected (patterns):")
+        print("\nHeuristic-detected (patterns):")
         for d in result.detections:
-            if d.metadata.get("method") == "regex":
+            if d.metadata.get("method") == "heuristic":
                 print(f"  - {d.type}: '{d.text}'")
     else:
         result = detect(text)
-        print(f"Regex mode detected: {[d.type for d in result.detections]}")
+        print(f"Heuristic mode detected: {[d.type for d in result.detections]}")
 
     # ================================================================
     # Example 5: Custom AI Configuration
@@ -183,16 +183,16 @@ def main():
     ]
 
     for text in test_cases:
-        result_regex = detect(text, targets=DetectTarget.HARMFUL)
+        result_heuristic = detect(text, targets=DetectTarget.HARMFUL)
         
         if AI_AVAILABLE:
             result_ai = detect(text, ai_config=AIConfig(), targets=DetectTarget.HARMFUL)
             print(f"'{text[:30]}...'")
-            print(f"  Regex: harmful={result_regex.harmful}, severity={result_regex.severity}")
+            print(f"  Heuristic: harmful={result_heuristic.harmful}, severity={result_heuristic.severity}")
             print(f"  AI:    harmful={result_ai.harmful}, severity={result_ai.severity}")
         else:
             print(f"'{text[:30]}...'")
-            print(f"  Regex: harmful={result_regex.harmful}, severity={result_regex.severity}")
+            print(f"  Heuristic: harmful={result_heuristic.harmful}, severity={result_heuristic.severity}")
 
     # ================================================================
     # Example 7: Performance Comparison
@@ -207,11 +207,11 @@ def main():
         text = "Contact John Smith at Microsoft in Seattle"
         iterations = 10
         
-        # Regex mode
+        # Heuristic mode
         start = time.time()
         for _ in range(iterations):
             detect(text)
-        regex_time = (time.time() - start) / iterations * 1000
+        heuristic_time = (time.time() - start) / iterations * 1000
         
         # AI mode
         start = time.time()
@@ -220,12 +220,12 @@ def main():
         ai_time = (time.time() - start) / iterations * 1000
         
         print(f"Average time per detection:")
-        print(f"  Regex: {regex_time:.1f}ms")
+        print(f"  Heuristic: {heuristic_time:.1f}ms")
         print(f"  AI:    {ai_time:.1f}ms")
-        print(f"  Ratio: {ai_time/regex_time:.0f}x slower (but more accurate)")
+        print(f"  Ratio: {ai_time/heuristic_time:.0f}x slower (but more accurate)")
     else:
         print("Typical performance:")
-        print("  Regex: 1-5ms per text")
+        print("  Heuristic: 1-5ms per text")
         print("  AI:    50-200ms per text")
 
     # ================================================================

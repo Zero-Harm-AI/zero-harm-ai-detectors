@@ -1,8 +1,8 @@
 """
-Tests for core patterns, validators, and regex detection.
+Tests for core patterns, validators, and heuristic detection.
 
 Covers all improvements from the v1.0 audit:
-  #1  detect_harmful_regex returns HarmfulResult, not a dict
+  #1  detect_harmful_heuristic returns HarmfulResult, not a dict
   #2  ai_config param name is consistent across public APIs
   #3  redaction_strategy accepts both str and RedactionStrategy enum
   #4  mode is case-insensitive and whitespace-tolerant
@@ -14,9 +14,9 @@ Covers all improvements from the v1.0 audit:
 Regression tests for targeted fixes:
   Fix #1  Overlap-safe redaction in redact_spans()
   Fix #3  finditer instead of findall for harmful counting
-  Fix #4  Tamed regex PERSON detection — reduced false positives + confidence tiers
+  Fix #4  Tamed heuristic PERSON detection — reduced false positives + confidence tiers
 
-File: tests/test_core_and_regex.py
+File: tests/test_core_and_heuristic.py
 """
 
 import pytest
@@ -41,10 +41,10 @@ from zero_harm_ai_detectors import (
     detect_bank_accounts,
     detect_dob,
     detect_addresses,
-    detect_person_names_regex,
-    detect_secrets_regex,
-    detect_harmful_regex,
-    detect_all_regex,
+    detect_person_names_heuristic,
+    detect_secrets_heuristic,
+    detect_harmful_heuristic,
+    detect_all_heuristic,
     # Utilities
     luhn_check,
     shannon_entropy,
@@ -101,7 +101,7 @@ class TestValidateInput:
 class TestDetectorInputValidation:
     """Every exported detect_* function must reject None and overly long input."""
 
-    LONG = "x" * 2_000_000  # Exceeds REGEX_MODE_CONFIG.max_length (1 000 000)
+    LONG = "x" * 2_000_000  # Exceeds HEURISTIC_MODE_CONFIG.max_length (1 000 000)
 
     def test_detect_emails_rejects_none(self):
         with pytest.raises(InputValidationError):
@@ -135,21 +135,21 @@ class TestDetectorInputValidation:
         with pytest.raises(InputValidationError):
             detect_addresses(None)  # type: ignore[arg-type]
 
-    def test_detect_person_names_regex_rejects_none(self):
+    def test_detect_person_names_heuristic_rejects_none(self):
         with pytest.raises(InputValidationError):
-            detect_person_names_regex(None)  # type: ignore[arg-type]
+            detect_person_names_heuristic(None)  # type: ignore[arg-type]
 
-    def test_detect_secrets_regex_rejects_none(self):
+    def test_detect_secrets_heuristic_rejects_none(self):
         with pytest.raises(InputValidationError):
-            detect_secrets_regex(None)  # type: ignore[arg-type]
+            detect_secrets_heuristic(None)  # type: ignore[arg-type]
 
-    def test_detect_harmful_regex_rejects_none(self):
+    def test_detect_harmful_heuristic_rejects_none(self):
         with pytest.raises(InputValidationError):
-            detect_harmful_regex(None)  # type: ignore[arg-type]
+            detect_harmful_heuristic(None)  # type: ignore[arg-type]
 
-    def test_detect_harmful_regex_rejects_too_long(self):
+    def test_detect_harmful_heuristic_rejects_too_long(self):
         with pytest.raises(InputTooLongError):
-            detect_harmful_regex(self.LONG)
+            detect_harmful_heuristic(self.LONG)
 
     def test_find_secrets_rejects_none(self):
         with pytest.raises(InputValidationError):
@@ -161,17 +161,17 @@ class TestDetectorInputValidation:
 
 
 class TestOrchestrationValidation:
-    """detect_all_regex and top-level detect() must also validate."""
+    """detect_all_heuristic and top-level detect() must also validate."""
 
-    def test_detect_all_regex_rejects_none(self):
+    def test_detect_all_heuristic_rejects_none(self):
         with pytest.raises(InputValidationError):
-            detect_all_regex(None)  # type: ignore[arg-type]
+            detect_all_heuristic(None)  # type: ignore[arg-type]
 
     def test_detect_rejects_none(self):
         with pytest.raises(InputValidationError):
             detect(None)  # type: ignore[arg-type]
 
-    def test_detect_rejects_too_long_regex(self):
+    def test_detect_rejects_too_long_heuristic(self):
         with pytest.raises(InputTooLongError):
             detect("x" * 2_000_000)
 
@@ -181,62 +181,62 @@ class TestOrchestrationValidation:
 
 
 # ============================================================
-# Issue #1 — detect_harmful_regex returns HarmfulResult (not dict)
+# Issue #1 — detect_harmful_heuristic returns HarmfulResult (not dict)
 # ============================================================
 
 class TestDetectHarmfulReturnsHarmfulResult:
-    """Issue #1: detect_harmful_regex returns HarmfulResult, not a dict."""
+    """Issue #1: detect_harmful_heuristic returns HarmfulResult, not a dict."""
 
     def test_returns_harmful_result_type_clean(self):
-        result = detect_harmful_regex("Hello, how are you today?")
+        result = detect_harmful_heuristic("Hello, how are you today?")
         assert isinstance(result, HarmfulResult), (
-            "detect_harmful_regex must return HarmfulResult, not a dict"
+            "detect_harmful_heuristic must return HarmfulResult, not a dict"
         )
 
     def test_returns_harmful_result_type_harmful(self):
-        result = detect_harmful_regex("I'm going to kill you!")
+        result = detect_harmful_heuristic("I'm going to kill you!")
         assert isinstance(result, HarmfulResult), (
-            "detect_harmful_regex must return HarmfulResult, not a dict"
+            "detect_harmful_heuristic must return HarmfulResult, not a dict"
         )
 
     def test_harmful_result_has_expected_fields(self):
-        result = detect_harmful_regex("You're such a loser!")
+        result = detect_harmful_heuristic("You're such a loser!")
         assert hasattr(result, "harmful")
         assert hasattr(result, "severity")
         assert hasattr(result, "scores")
 
     def test_clean_text_returns_not_harmful(self):
-        result = detect_harmful_regex("Hello, how are you today?")
+        result = detect_harmful_heuristic("Hello, how are you today?")
         assert result.harmful is False
         assert result.severity == "none"
         assert result.scores == {}
 
     def test_insult_is_harmful_low(self):
-        result = detect_harmful_regex("You're such a loser!")
+        result = detect_harmful_heuristic("You're such a loser!")
         assert result.harmful is True
         assert result.severity == "low"
 
     def test_threat_phrase_is_high(self):
-        result = detect_harmful_regex("I'm going to kill you!")
+        result = detect_harmful_heuristic("I'm going to kill you!")
         assert result.harmful is True
         assert result.severity == "high"
 
     def test_identity_hate_is_high(self):
-        result = detect_harmful_regex("You are a faggot")
+        result = detect_harmful_heuristic("You are a faggot")
         assert result.harmful is True
         assert result.severity == "high"
 
     def test_to_dict_produces_expected_keys(self):
         """HarmfulResult.to_dict() should be dict-compatible for migration."""
-        d = detect_harmful_regex("You idiot!").to_dict()
+        d = detect_harmful_heuristic("You idiot!").to_dict()
         assert set(d.keys()) == {"harmful", "severity", "scores"}
 
     def test_scores_populated_when_harmful(self):
-        result = detect_harmful_regex("You idiot!")
+        result = detect_harmful_heuristic("You idiot!")
         assert len(result.scores) > 0
 
     def test_scores_empty_when_clean(self):
-        assert detect_harmful_regex("Nice weather today.").scores == {}
+        assert detect_harmful_heuristic("Nice weather today.").scores == {}
 
 
 # ============================================================
@@ -252,29 +252,29 @@ class TestFinditerHarmfulCounting:
     """
 
     def test_single_insult_is_low(self):
-        result = detect_harmful_regex("You are such a loser.")
+        result = detect_harmful_heuristic("You are such a loser.")
         assert result.harmful is True
         assert result.severity == "low"
 
     def test_two_insults_still_low(self):
         # 1 insult word = total_matches=1 → "low" (< 4 total, no threat)
-        result = detect_harmful_regex("You are stupid!")
+        result = detect_harmful_heuristic("You are stupid!")
         assert result.harmful is True
         assert result.severity == "low"
 
     def test_many_matches_escalate_to_high(self):
         # 6+ total matches → high
         text = "stupid idiot moron loser pathetic worthless"
-        result = detect_harmful_regex(text)
+        result = detect_harmful_heuristic(text)
         assert result.harmful is True
         assert result.severity == "high"
 
     def test_threat_phrase_always_high(self):
-        result = detect_harmful_regex("I'm going to kill you!")
+        result = detect_harmful_heuristic("I'm going to kill you!")
         assert result.severity == "high"
 
     def test_identity_hate_always_high(self):
-        result = detect_harmful_regex("You are a faggot")
+        result = detect_harmful_heuristic("You are a faggot")
         assert result.severity == "high"
 
     def test_counts_are_accurate_not_inflated(self):
@@ -282,7 +282,7 @@ class TestFinditerHarmfulCounting:
         'kill' appears exactly twice; scores['threat'] must reflect count=2,
         not inflated counts that a findall() group-capture bug would produce.
         """
-        result = detect_harmful_regex("I will kill and kill again.")
+        result = detect_harmful_heuristic("I will kill and kill again.")
         assert result.harmful is True
         assert "threat" in result.scores
         # score = min(1.0, 0.3 + 2 * 0.20) = 0.70
@@ -290,24 +290,24 @@ class TestFinditerHarmfulCounting:
         assert abs(result.scores["threat"] - expected_score) < 0.001
 
     def test_clean_text_returns_no_scores(self):
-        result = detect_harmful_regex("The weather is lovely today.")
+        result = detect_harmful_heuristic("The weather is lovely today.")
         assert result.harmful is False
         assert result.scores == {}
 
     def test_scores_dict_only_contains_matched_categories(self):
         """Only categories with at least one match should appear in scores."""
-        result = detect_harmful_regex("You stupid fool!")
+        result = detect_harmful_heuristic("You stupid fool!")
         for cat, score in result.scores.items():
             assert score > 0.0, f"Category '{cat}' in scores but has zero score"
 
     def test_returns_harmful_result_type(self):
-        result = detect_harmful_regex("You idiot!")
+        result = detect_harmful_heuristic("You idiot!")
         assert isinstance(result, HarmfulResult)
 
     def test_score_capped_at_1_0(self):
         """Extremely repetitive text: score must not exceed 1.0."""
         text = " ".join(["stupid"] * 50)
-        result = detect_harmful_regex(text)
+        result = detect_harmful_heuristic(text)
         for score in result.scores.values():
             assert score <= 1.0, f"Score {score} exceeds maximum 1.0"
 
@@ -323,12 +323,12 @@ class TestRedactionStrategyFlexibility:
         result = detect("test@example.com", redaction_strategy=RedactionStrategy.TOKEN)
         assert "[REDACTED_EMAIL]" in result.redacted_text
 
-    def test_detect_all_regex_accepts_string_strategy(self):
-        result = detect_all_regex("test@example.com", redaction_strategy="mask_all")
+    def test_detect_all_heuristic_accepts_string_strategy(self):
+        result = detect_all_heuristic("test@example.com", redaction_strategy="mask_all")
         assert "****" in result.redacted_text
 
-    def test_detect_all_regex_accepts_enum_strategy(self):
-        result = detect_all_regex(
+    def test_detect_all_heuristic_accepts_enum_strategy(self):
+        result = detect_all_heuristic(
             "test@example.com", redaction_strategy=RedactionStrategy.MASK_ALL
         )
         assert "****" in result.redacted_text
@@ -473,11 +473,11 @@ class TestOverlapSafeRedaction:
 class TestTargetNormalization:
     def test_targets_enum(self):
         result = detect("test@example.com", targets=DetectTarget.PII)
-        assert result.mode == "regex"
+        assert result.mode == "heuristic"
 
     def test_targets_bitmask_int(self):
         result = detect("test@example.com", targets=int(DetectTarget.PII))
-        assert result.mode == "regex"
+        assert result.mode == "heuristic"
 
     def test_invalid_targets_raise(self):
         with pytest.raises(ValueError):
@@ -657,21 +657,21 @@ class TestCreditCardDetection:
 
 class TestSecretsDetection:
     def test_openai_key(self):
-        result = detect_secrets_regex("key = sk-1234567890abcdef1234567890abcdef")
+        result = detect_secrets_heuristic("key = sk-1234567890abcdef1234567890abcdef")
         assert len(result) >= 1
         assert any("API_KEY" in d.type or "SECRET" in d.type for d in result)
 
     def test_github_pat(self):
-        assert len(detect_secrets_regex("token = ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcd1234")) >= 1
+        assert len(detect_secrets_heuristic("token = ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcd1234")) >= 1
 
     def test_aws_access_key(self):
-        assert len(detect_secrets_regex("aws_key = AKIAIOSFODNN7EXAMPLE")) >= 1
+        assert len(detect_secrets_heuristic("aws_key = AKIAIOSFODNN7EXAMPLE")) >= 1
 
     def test_no_secrets_normal_text(self):
-        assert detect_secrets_regex("The quick brown fox jumps over the lazy dog") == []
+        assert detect_secrets_heuristic("The quick brown fox jumps over the lazy dog") == []
 
     def test_generic_secret_with_context(self):
-        assert len(detect_secrets_regex("password = AbCdEfGhIjKlMnOpQrStUvWxYz123456")) >= 1
+        assert len(detect_secrets_heuristic("password = AbCdEfGhIjKlMnOpQrStUvWxYz123456")) >= 1
 
 
 # ============================================================
@@ -680,43 +680,43 @@ class TestSecretsDetection:
 
 class TestHarmfulClassification:
     def test_clean_text(self):
-        result = detect_harmful_regex("Hello, how are you today?")
+        result = detect_harmful_heuristic("Hello, how are you today?")
         assert result.harmful is False
         assert result.severity == "none"
         assert result.scores == {}
 
     def test_insult_is_low(self):
-        result = detect_harmful_regex("You're such a loser!")
+        result = detect_harmful_heuristic("You're such a loser!")
         assert result.harmful is True
         assert result.severity == "low"
 
     def test_threat_phrase_is_high(self):
-        result = detect_harmful_regex("I'm going to kill you!")
+        result = detect_harmful_heuristic("I'm going to kill you!")
         assert result.harmful is True
         assert result.severity == "high"
 
     def test_identity_hate_is_high(self):
-        result = detect_harmful_regex("You are a faggot")
+        result = detect_harmful_heuristic("You are a faggot")
         assert result.harmful is True
         assert result.severity == "high"
 
     def test_profanity_alone_is_low(self):
-        result = detect_harmful_regex("What the fuck is this?")
+        result = detect_harmful_heuristic("What the fuck is this?")
         assert result.harmful is True
         assert result.severity == "low"
 
     def test_multiple_insults_escalate_to_medium(self):
-        result = detect_harmful_regex("I hate you, you stupid idiot!")
+        result = detect_harmful_heuristic("I hate you, you stupid idiot!")
         assert result.harmful is True
         assert result.severity == "medium"
 
     def test_scores_present_when_harmful(self):
-        result = detect_harmful_regex("You idiot!")
+        result = detect_harmful_heuristic("You idiot!")
         assert isinstance(result.scores, dict)
         assert len(result.scores) > 0
 
     def test_scores_empty_when_clean(self):
-        assert detect_harmful_regex("Nice weather today.").scores == {}
+        assert detect_harmful_heuristic("Nice weather today.").scores == {}
 
 
 # ============================================================
@@ -755,12 +755,12 @@ class TestRedaction:
 
 
 # ============================================================
-# Fix #4 — Tamed PERSON regex detection
+# Fix #4 — Tamed PERSON heuristic detection
 # ============================================================
 
-class TestPersonNameRegexTiers:
+class TestPersonNameHeuristicTiers:
     """
-    Person name regex uses three confidence tiers to reduce false positives.
+    Person name heuristic uses three confidence tiers to reduce false positives.
     Each Detection carries metadata['tier'] in {'titled', 'context', 'bare'}
     and a confidence value from {0.60, 0.45, 0.20} respectively.
     Tiers 1 and 2 suppress overlapping Tier 3 matches.
@@ -769,29 +769,29 @@ class TestPersonNameRegexTiers:
     # ---- True positives still detected ----
 
     def test_titled_name_detected(self):
-        result = detect_person_names_regex("Please contact Dr. Jane Smith for assistance.")
+        result = detect_person_names_heuristic("Please contact Dr. Jane Smith for assistance.")
         persons = [d for d in result if d.type == "PERSON"]
         assert any("Jane Smith" in d.text or "Dr" in d.text for d in persons), (
             "Titled name 'Dr. Jane Smith' should be detected"
         )
 
     def test_titled_name_confidence_high(self):
-        result = detect_person_names_regex("Please contact Dr. Jane Smith.")
+        result = detect_person_names_heuristic("Please contact Dr. Jane Smith.")
         titled = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "titled"]
         assert all(d.confidence >= 0.55 for d in titled)
 
     def test_context_name_detected(self):
-        result = detect_person_names_regex("Name: Alice Johnson")
+        result = detect_person_names_heuristic("Name: Alice Johnson")
         context = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "context"]
         assert len(context) >= 1, "Context-keyword name 'Alice Johnson' should be detected"
 
     def test_context_name_confidence_medium(self):
-        result = detect_person_names_regex("Name: Alice Johnson")
+        result = detect_person_names_heuristic("Name: Alice Johnson")
         context = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "context"]
         assert all(d.confidence >= 0.40 for d in context)
 
     def test_bare_name_confidence_low(self):
-        result = detect_person_names_regex("Meet John Smith tomorrow.")
+        result = detect_person_names_heuristic("Meet John Smith tomorrow.")
         bare = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "bare"]
         if bare:
             assert all(d.confidence <= 0.25 for d in bare)
@@ -800,7 +800,7 @@ class TestPersonNameRegexTiers:
 
     def test_titled_not_duplicated_as_bare(self):
         """A titled span must not also appear as a bare match."""
-        result = detect_person_names_regex("Prof. Robert Brown lectured today.")
+        result = detect_person_names_heuristic("Prof. Robert Brown lectured today.")
         persons = [d for d in result if d.type == "PERSON"]
         titled_spans = [(d.start, d.end) for d in persons if d.metadata.get("tier") == "titled"]
         bare_spans   = [(d.start, d.end) for d in persons if d.metadata.get("tier") == "bare"]
@@ -814,7 +814,7 @@ class TestPersonNameRegexTiers:
 
     def test_product_name_not_titled(self):
         """Product names must not receive titled-tier confidence."""
-        result = detect_person_names_regex("Install Visual Studio on your machine.")
+        result = detect_person_names_heuristic("Install Visual Studio on your machine.")
         persons = [d for d in result if d.type == "PERSON"]
         for p in persons:
             assert p.confidence <= 0.25, (
@@ -823,7 +823,7 @@ class TestPersonNameRegexTiers:
 
     def test_generic_phrase_not_titled(self):
         """Plain two-word capitalized phrase without a title must not be titled-tier."""
-        result = detect_person_names_regex("Open Source is great.")
+        result = detect_person_names_heuristic("Open Source is great.")
         titled = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "titled"]
         assert titled == []
 
@@ -837,7 +837,7 @@ class TestPersonNameRegexTiers:
             "Meet James Green tomorrow.",
         ]
         for text in texts:
-            for d in detect_person_names_regex(text):
+            for d in detect_person_names_heuristic(text):
                 if d.type == "PERSON":
                     assert "tier" in d.metadata, f"'{d.text}' missing 'tier' in metadata"
 
@@ -850,7 +850,7 @@ class TestPersonNameRegexTiers:
             "Meet James Green tomorrow.",
         ]
         for text in texts:
-            for d in detect_person_names_regex(text):
+            for d in detect_person_names_heuristic(text):
                 if d.type == "PERSON":
                     assert d.confidence in allowed, (
                         f"confidence {d.confidence} for '{d.text}' not in {allowed}"
@@ -867,13 +867,13 @@ class TestPersonNameRegexTiers:
     # ---- Edge cases ----
 
     def test_empty_string_no_persons(self):
-        assert detect_person_names_regex("") == []
+        assert detect_person_names_heuristic("") == []
 
     def test_all_lowercase_no_match(self):
-        assert detect_person_names_regex("john smith is a name.") == []
+        assert detect_person_names_heuristic("john smith is a name.") == []
 
     def test_single_capitalized_word_no_match(self):
-        result = detect_person_names_regex("Hello there.")
+        result = detect_person_names_heuristic("Hello there.")
         persons = [d for d in result if d.type == "PERSON"]
         assert all(len(d.text.split()) > 1 for d in persons)
 
@@ -883,8 +883,8 @@ class TestPersonNameRegexTiers:
 # ============================================================
 
 class TestUnifiedDetect:
-    def test_default_mode_is_regex(self):
-        assert detect("test@example.com").mode == "regex"
+    def test_default_mode_is_heuristic(self):
+        assert detect("test@example.com").mode == "heuristic"
 
     def test_ai_mode_when_ai_config_provided(self):
         if not AI_AVAILABLE:
@@ -939,7 +939,7 @@ class TestUnifiedDetect:
                 "severity",
             )
         )
-        assert d["mode"] == "regex"
+        assert d["mode"] == "heuristic"
 
     def test_empty_string_returns_empty_result(self):
         result = detect("")
@@ -956,7 +956,7 @@ class TestUnifiedDetect:
         assert isinstance(result.harmful, bool)
 
 
-class TestDetectAllRegex:
+class TestDetectAllHeuristic:
     def test_mixed_content(self):
         text = """
         Email: john@example.com
@@ -964,19 +964,19 @@ class TestDetectAllRegex:
         SSN: 123-45-6789
         API Key: sk-1234567890abcdef1234567890abcdef
         """
-        result = detect_all_regex(text)
+        result = detect_all_heuristic(text)
         types = {d.type for d in result.detections}
         assert "EMAIL" in types
         assert "PHONE" in types
         assert "SSN" in types
 
     def test_harmful_content_included(self):
-        result = detect_all_regex("You stupid idiot!", detect_harmful=True)
+        result = detect_all_heuristic("You stupid idiot!", detect_harmful=True)
         assert result.harmful is True
         assert result.severity != "none"
 
     def test_null_bytes_stripped_before_detection(self):
-        result = detect_all_regex("Email:\x00 test@example.com")
+        result = detect_all_heuristic("Email:\x00 test@example.com")
         assert len(result.detections) >= 1
 
 

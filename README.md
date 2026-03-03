@@ -126,9 +126,9 @@ Tiers 1 and 2 are checked first; any span they cover is suppressed from Tier 3,
 so a titled name never appears as a duplicate bare match.
 
 ```python
-from zero_harm_ai_detectors import detect_person_names_regex
+from zero_harm_ai_detectors import detect_person_names_heuristic
 
-detections = detect_person_names_regex(
+detections = detect_person_names_heuristic(
     "Dr. Alice Brown arrived. Contact: Bob White. Meet James Green tomorrow."
 )
 
@@ -178,9 +178,9 @@ for d in result.detections:
 Three-tier detection, always uses regex (95%+ accuracy):
 
 ```python
-from zero_harm_ai_detectors import detect_secrets_regex
+from zero_harm_ai_detectors import detect_secrets_heuristic
 
-secrets = detect_secrets_regex("""
+secrets = detect_secrets_heuristic("""
     OPENAI_KEY = "sk-1234567890abcdef1234567890abcdef"
     AWS_KEY    = "AKIAIOSFODNN7EXAMPLE"
     GH_TOKEN   = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcd1234"
@@ -329,7 +329,7 @@ pytest tests/ -v
 pytest tests/ --cov=zero_harm_ai_detectors
 
 # Skip AI tests (if dependencies not installed)
-pytest tests/test_core_and_regex.py -v
+pytest tests/test_core_and_heuristic.py -v
 ```
 
 ## License

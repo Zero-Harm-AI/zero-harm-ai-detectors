@@ -124,7 +124,7 @@ class PRScanner:
         
         return {
             "pr_number": pr_number,
-            "mode_used": "ai" if self.ai_config is not None else "regex",
+            "mode_used": "ai" if self.ai_config is not None else "heuristic",
             "files_scanned": len(files),
             "files_with_issues": files_with_issues,
             "total_detections": total_detections,
@@ -191,10 +191,10 @@ def main():
     ]
     
     # ================================================================
-    # Example 1: Regex Mode Scan
+    # Example 1: Heuristic Mode Scan
     # ================================================================
     print("\n" + "-" * 70)
-    print("Example 1: Regex Mode PR Scan")
+    print("Example 1: Heuristic Mode PR Scan")
     print("-" * 70)
     
     scanner = PRScanner(use_ai=False)
@@ -232,7 +232,7 @@ def main():
     if result_ai['mode_used'] == 'ai':
         print("(AI mode may detect additional person names)")
     else:
-        print("(AI not available, fell back to regex)")
+        print("(AI not available, fell back to heuristic)")
     
     # ================================================================
     # Example 3: Generate Review Comment

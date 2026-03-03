@@ -2,13 +2,13 @@
 Zero Harm AI Detectors - Privacy & Content Safety Detection Library
 
 Two detection modes:
-- REGEX mode: Fast pattern-based detection (1-5ms), 95%+ accuracy on structured data
+- HEURISTIC mode: Fast pattern-based detection (1-5ms), 95%+ accuracy on structured data
 - AI mode: Transformer-based detection (50-200ms), enhanced accuracy for names/locations/orgs
 
 Usage:
     from zero_harm_ai_detectors import detect
 
-    # Regex mode (default) - fast, great for structured data
+    # Heuristic mode (default) - fast, great for structured data
     result = detect("Email: john@example.com")
 
     # AI mode - provide ai_config to enable AI backend
@@ -56,12 +56,12 @@ from .input_validation import (
 )
 
 # ============================================================
-# Regex Mode (always available)
+# Heuristic Mode (always available)
 # ============================================================
 
-from .regex_detectors import (
+from .heuristic_detectors import (
     # Main function
-    detect_all_regex,
+    detect_all_heuristic,
     # Individual detectors
     detect_emails,
     detect_phones,
@@ -72,9 +72,9 @@ from .regex_detectors import (
     detect_drivers_licenses,
     detect_mrn,
     detect_addresses,
-    detect_person_names_regex,
-    detect_secrets_regex,
-    detect_harmful_regex,  # returns HarmfulResult
+    detect_person_names_heuristic,
+    detect_secrets_heuristic,
+    detect_harmful_heuristic,  # returns HarmfulResult
 )
 
 # ============================================================
@@ -145,7 +145,7 @@ def detect(
         targets: Bitmask of detection targets (DetectTarget enum). Example:
                  DetectTarget.PII | DetectTarget.HARMFUL
         ai_config: Optional AIConfig. If provided, AI mode is used. If omitted,
-                   regex mode is used.
+                   heuristic mode is used.
         redaction_strategy: "token", "mask_all", "mask_last4", or "hash".
                             Accepts either a plain string or a RedactionStrategy
                             enum value.  Unknown strings silently fall back to
@@ -156,7 +156,7 @@ def detect(
             original_text (str)   - Original input
             redacted_text (str)   - Text with sensitive content replaced
             detections (list)     - List of Detection objects
-            mode (str)            - "regex" or "ai" (auto-selected)
+            mode (str)            - "heuristic" or "ai" (auto-selected)
             harmful (bool)        - Whether harmful content was found
             harmful_scores (dict) - Per-category harm scores
             severity (str)        - "none" | "low" | "medium" | "high"
@@ -194,7 +194,7 @@ def detect(
             redaction_strategy=strategy,
         )
 
-    return detect_all_regex(
+    return detect_all_heuristic(
         text,
         detect_pii=detect_pii,
         detect_secrets=detect_secrets,
@@ -244,8 +244,8 @@ __all__ = [
     "InputValidationError",
     "InputTooLongError",
 
-    # Regex mode - individual detectors
-    "detect_all_regex",
+    # Heuristic mode - individual detectors
+    "detect_all_heuristic",
     "detect_emails",
     "detect_phones",
     "detect_ssns",
@@ -255,9 +255,9 @@ __all__ = [
     "detect_drivers_licenses",
     "detect_mrn",
     "detect_addresses",
-    "detect_person_names_regex",
-    "detect_secrets_regex",
-    "detect_harmful_regex",
+    "detect_person_names_heuristic",
+    "detect_secrets_heuristic",
+    "detect_harmful_heuristic",
 
     # AI mode (None if dependencies not installed)
     "AI_AVAILABLE",

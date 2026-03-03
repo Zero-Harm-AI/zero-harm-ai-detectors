@@ -15,7 +15,7 @@ Complete guide for deploying Zero Harm AI Detectors.
 
 ```bash
 # Base tests (no ML dependencies)
-pytest tests/test_core_and_regex.py -v
+pytest tests/test_core_and_heuristic.py -v
 
 # AI tests (requires pip install zero_harm_ai_detectors[ai])
 pytest tests/test_ai_detectors.py -v

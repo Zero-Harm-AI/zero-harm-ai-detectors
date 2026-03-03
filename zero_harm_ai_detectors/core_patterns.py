@@ -2,7 +2,7 @@
 Core patterns, validators, and result types shared across detection modes.
 
 This module contains:
-- Regex patterns for structured data detection
+- Heuristic patterns for structured data detection
 - Validators (Luhn, entropy)
 - Detection and DetectionResult dataclasses
 - HarmfulResult dataclass (distinct from List[Detection] for clarity)
@@ -88,7 +88,7 @@ class RedactionStrategy(Enum):
 
 
 # ============================================================
-# Regex Patterns
+# Heuristic Patterns
 # ============================================================
 
 # Email pattern
@@ -383,7 +383,7 @@ class Detection:
 @dataclass
 class HarmfulResult:
     """
-    Result from detect_harmful_regex() / HarmfulContentDetector.classify().
+    Result from detect_harmful_heuristic() / HarmfulContentDetector.classify().
 
     Kept as its own type (not List[Detection]) because it represents an
     aggregate classification over the whole text rather than a set of
@@ -407,7 +407,7 @@ class DetectionResult:
     original_text: str
     redacted_text: str
     detections: List[Detection]
-    mode: str = "regex"  # "regex" or "ai"
+    mode: str = "heuristic"  # "heuristic" or "ai"
     harmful: bool = False
     harmful_scores: Dict[str, float] = field(default_factory=dict)
     severity: str = "none"  # "none", "low", "medium", "high"
@@ -501,8 +501,8 @@ def redact_spans(
     Validates text input before processing.
     Accepts either a RedactionStrategy enum or a plain string.
     """
-    from .input_validation import validate_input, REGEX_MODE_CONFIG
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    from .input_validation import validate_input, HEURISTIC_MODE_CONFIG
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
     if not detections:
         return text
 
@@ -545,8 +545,8 @@ def find_secrets(text: str) -> List[Dict[str, Any]]:
     Validates input before processing.
     """
     # Import here to avoid circular import (input_validation has no deps)
-    from .input_validation import validate_input, REGEX_MODE_CONFIG
-    text = validate_input(text, REGEX_MODE_CONFIG)
+    from .input_validation import validate_input, HEURISTIC_MODE_CONFIG
+    text = validate_input(text, HEURISTIC_MODE_CONFIG)
 
     secrets = []
 

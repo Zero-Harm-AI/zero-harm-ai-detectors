@@ -6,7 +6,7 @@ These tests are skipped if AI dependencies are not installed.
 Covers:
   #1  HarmfulContentDetector.classify() returns HarmfulResult (not dict)
   #2  ai_config param name is consistent (AIPipeline, get_pipeline, detect_all_ai)
-  #4  mode='AI' / mode='Regex' (case-insensitive) works via unified detect()
+  #4  mode='AI' / mode='Heuristic' (case-insensitive) works via unified detect()
   #5  _detect_raw / _classify_raw exist so AIPipeline avoids double-validation
 
 Regression tests for targeted fixes:
@@ -345,30 +345,30 @@ class TestAIPipeline:
 
 
 @needs_ai
-class TestAIvsRegexComparison:
+class TestAIvsHeuristicComparison:
     def test_both_modes_return_same_structure(self):
         text = "Contact john@example.com"
-        result_regex = detect(text)
+        result_heuristic = detect(text)
         result_ai = detect(text, ai_config=AIConfig(device="cpu"))
         for attr in ("original_text", "redacted_text", "detections", "mode"):
-            assert hasattr(result_regex, attr)
+            assert hasattr(result_heuristic, attr)
             assert hasattr(result_ai, attr)
 
     def test_ai_detects_more_person_names(self):
         text = "Please contact John Smith or Sarah Johnson for help"
-        result_regex = detect(text)
+        result_heuristic = detect(text)
         result_ai = detect(text, ai_config=AIConfig(device="cpu"))
-        regex_persons = [d for d in result_regex.detections if d.type == "PERSON"]
+        heuristic_persons = [d for d in result_heuristic.detections if d.type == "PERSON"]
         ai_persons = [d for d in result_ai.detections if d.type == "PERSON"]
-        assert len(ai_persons) >= len(regex_persons) or len(ai_persons) > 0
+        assert len(ai_persons) >= len(heuristic_persons) or len(ai_persons) > 0
 
     def test_structured_pii_same_in_both_modes(self):
         text = "Email: test@example.com, SSN: 123-45-6789"
-        result_regex = detect(text)
+        result_heuristic = detect(text)
         result_ai = detect(text, ai_config=AIConfig(device="cpu"))
-        regex_emails = [d for d in result_regex.detections if d.type == "EMAIL"]
+        heuristic_emails = [d for d in result_heuristic.detections if d.type == "EMAIL"]
         ai_emails = [d for d in result_ai.detections if d.type == "EMAIL"]
-        assert len(regex_emails) == len(ai_emails)
+        assert len(heuristic_emails) == len(ai_emails)
 
 
 @needs_ai

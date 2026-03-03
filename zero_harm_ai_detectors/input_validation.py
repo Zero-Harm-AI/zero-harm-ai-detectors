@@ -2,7 +2,7 @@
 Input validation for DoS/ReDoS protection.
 
 All public text-accepting APIs pass their input through validate_input()
-before running any regex or ML processing.
+before running any heuristic or ML processing.
 
 File: zero_harm_ai_detectors/input_validation.py
 """
@@ -41,8 +41,8 @@ class InputConfig:
 # Preset configs — import these at each call site instead of hard-coding limits
 # ---------------------------------------------------------------------------
 
-# Regex mode: generous limits, regex is fast and handles large inputs safely
-REGEX_MODE_CONFIG = InputConfig(
+# Heuristic mode: generous limits, heuristic is fast and handles large inputs safely
+HEURISTIC_MODE_CONFIG = InputConfig(
     max_length=1_000_000,
     max_line_length=50_000,
 )
@@ -61,7 +61,7 @@ def validate_input(
     """
     Validate and sanitise input text.
 
-    Always call this at every public entry point before running regex or ML.
+    Always call this at every public entry point before running heuristic or ML.
 
     Args:
         text:           The input string to validate.

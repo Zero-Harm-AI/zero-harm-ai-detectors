@@ -18,7 +18,7 @@ concurrency:
 jobs:
   test-basic:
     runs-on: ubuntu-latest
-    name: Basic Tests (Regex + Core Patterns)
+    name: Basic Tests (Heuristic + Core Patterns)
     
     steps:
     - uses: actions/checkout@v4
@@ -38,9 +38,9 @@ jobs:
     - name: Install package (base only)
       run: pip install -e .
     
-    - name: Run regex and core pattern tests
+    - name: Run heuristic and core pattern tests
       run: |
-        pytest tests/test_core_and_regex.py -v --cov=zero_harm_ai_detectors --cov-report=xml
+        pytest tests/test_core_and_heuristic.py -v --cov=zero_harm_ai_detectors --cov-report=xml
     
     - name: Lint with flake8
       run: |

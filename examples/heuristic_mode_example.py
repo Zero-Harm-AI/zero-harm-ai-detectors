@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Zero Harm AI Detectors - Regex Mode Examples
+Zero Harm AI Detectors - Heuristic Mode Examples
 
-Regex mode (default detect()) provides:
+Heuristic mode (default detect()) provides:
 - Fast detection (1-5ms per text)
 - 95%+ accuracy on structured data (email, phone, SSN, credit card, secrets)
 - ~30-40% accuracy on person names (use AI mode for better accuracy)
@@ -10,7 +10,7 @@ Regex mode (default detect()) provides:
 
 Best for: High-volume scanning, structured data, latency-sensitive apps.
 
-File: examples/regex_mode_example.py
+File: examples/heuristic_mode_example.py
 """
 from zero_harm_ai_detectors import (
     detect,
@@ -19,8 +19,8 @@ from zero_harm_ai_detectors import (
     detect_phones,
     detect_ssns,
     detect_credit_cards,
-    detect_secrets_regex,
-    detect_all_regex,
+    detect_secrets_heuristic,
+    detect_all_heuristic,
     # Utilities
     RedactionStrategy,
     find_secrets,
@@ -30,14 +30,14 @@ from zero_harm_ai_detectors import (
 
 def main():
     print("=" * 70)
-    print("Zero Harm AI Detectors - Regex Mode Examples")
+    print("Zero Harm AI Detectors - Heuristic Mode Examples")
     print("=" * 70)
 
     # ================================================================
-    # Example 1: Using detect() default regex mode
+    # Example 1: Using detect() default heuristic mode
     # ================================================================
     print("\n" + "-" * 70)
-    print("Example 1: detect() default regex mode")
+    print("Example 1: detect() default heuristic mode")
     print("-" * 70)
 
     text = "Email: john@example.com, Phone: 555-123-4567, SSN: 123-45-6789"
@@ -83,14 +83,14 @@ def main():
     GITHUB_PAT = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcd1234"
     """
 
-    secrets = detect_secrets_regex(secrets_text)
+    secrets = detect_secrets_heuristic(secrets_text)
     print(f"Found {len(secrets)} secrets:")
     for s in secrets:
         print(f"  - {s.text[:35]}...")
 
     # No false positives on normal text
     normal_text = "The quick brown fox jumps over the lazy dog"
-    no_secrets = detect_secrets_regex(normal_text)
+    no_secrets = detect_secrets_heuristic(normal_text)
     print(f"\nNormal text secrets: {len(no_secrets)} (should be 0)")
 
     # ================================================================
@@ -110,7 +110,7 @@ def main():
     Warning: Do not share your SSN (123-45-6789)!
     """
 
-    result = detect_all_regex(
+    result = detect_all_heuristic(
         text,
         detect_pii=True,
         detect_secrets=True,
@@ -133,7 +133,7 @@ def main():
     # Example 5: Performance Test
     # ================================================================
     print("\n" + "-" * 70)
-    print("Example 5: Performance (Regex is FAST)")
+    print("Example 5: Performance (Heuristic is FAST)")
     print("-" * 70)
 
     import time
@@ -168,7 +168,7 @@ def main():
     print(f"find_secrets: {[s['span'][:30] for s in secrets]}")
 
     print("\n" + "=" * 70)
-    print("Regex mode examples completed!")
+    print("Heuristic mode examples completed!")
     print("=" * 70)
 
 
