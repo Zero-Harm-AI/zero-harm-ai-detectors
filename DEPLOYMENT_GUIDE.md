@@ -135,7 +135,7 @@ def test_secrets():
 
 def test_person_ai():
     r = requests.post(f"{BASE}/api/check_privacy",
-                      json={"text": "Contact Sarah Johnson", "mode": "ai"})
+                      json={"text": "Contact Sarah Johnson", "use_ai": True})
     assert r.status_code == 200
     assert "PERSON" in r.json()["detections"]
     print("✅ AI person detection")
@@ -173,17 +173,19 @@ print("✅ Performance test passed")
 
 ## Performance Tuning
 
-### Use regex mode for high-volume scanning
+### Use default regex path for high-volume scanning
 
 ```python
-result = detect(text, mode="regex")   # 1–5ms vs 50–200ms for AI
+result = detect(text)   # 1–5ms vs 50–200ms for AI path
 ```
 
 ### Skip unused detectors
 
 ```python
+from zero_harm_ai_detectors import DetectTarget
+
 # Code scanning — no harmful content check needed
-result = detect(diff_text, detect_harmful=False)
+result = detect(diff_text, targets=DetectTarget.PII | DetectTarget.SECRET)
 ```
 
 ### Increase Gunicorn workers
@@ -199,7 +201,7 @@ startCommand: gunicorn app:app --workers 4 --timeout 120
 ```python
 from zero_harm_ai_detectors import AIConfig
 config = AIConfig(device="cuda")
-result = detect(text, mode="ai", ai_config=config)
+result = detect(text, ai_config=config)
 ```
 
 ## Troubleshooting
@@ -208,7 +210,7 @@ result = detect(text, mode="ai", ai_config=config)
 |---------|-----|
 | `ImportError: No module named 'transformers'` | `pip install 'zero_harm_ai_detectors[ai]'` |
 | `RuntimeError: CUDA out of memory` | Use `AIConfig(device="cpu")` |
-| Response time > 1s | Set `detect_harmful=False` or use `mode="regex"` |
+| Response time > 1s | Use `targets=DetectTarget.PII | DetectTarget.SECRET` or default regex path |
 | `OSError: Can't load model` | `rm -rf ~/.cache/huggingface && pip install --upgrade transformers torch` |
 
 ## Success Metrics

@@ -1,14 +1,14 @@
 # Zero Harm AI Detectors
 
-**Privacy & content safety detection with regex and AI modes.**
+**Privacy & content safety detection with regex default and optional AI config.**
 
 [![PyPI version](https://badge.fury.io/py/zero-harm-ai-detectors.svg)](https://pypi.org/project/zero-harm-ai-detectors/)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-## Two Modes, One API
+## One API, Two Execution Paths
 
-| Feature | `mode='regex'` | `mode='ai'` |
+| Feature | `detect(text)` | `detect(text, ai_config=...)` |
 |---------|--------------|-----------|
 | **Speed** | ⚡ 1–5ms | 🐢 50–200ms |
 | **Email, Phone, SSN** | ✅ 95–99% | ✅ 95–99% |
@@ -18,7 +18,7 @@
 | **Locations** | ❌ | ✅ 80–90% |
 | **Organisations** | ❌ | ✅ 75–85% |
 | **Harmful Content** | ✅ Pattern-based | ✅ Contextual AI |
-| **Extra dependencies** | None | `transformers`, `torch` |
+| **Extra dependencies** | None | `transformers`/`torch` and/or `spacy` |
 
 ## Installation
 
@@ -65,6 +65,27 @@ result.harmful_scores  # dict  — per-category scores
 result.to_dict()       # full dict with all fields
 result.get_pii()       # List[Detection] — PII only
 result.get_secrets()   # List[Detection] — secrets only
+```
+
+## Target Selection
+
+```python
+from zero_harm_ai_detectors import detect, DetectTarget
+
+# Default = all targets
+detect(text)
+
+# PII only
+detect(text, targets=DetectTarget.PII)
+
+# Secrets only
+detect(text, targets=DetectTarget.SECRET)
+
+# Harmful only
+detect(text, targets=DetectTarget.HARMFUL)
+
+# Combine
+detect(text, targets=DetectTarget.PII | DetectTarget.SECRET)
 ```
 
 ## PII Detection
@@ -225,7 +246,7 @@ result = detect(text, targets=DetectTarget.PII | DetectTarget.SECRET)
 from zero_harm_ai_detectors import detect, AIConfig
 
 config = AIConfig(
-    backend="transformers",  # or "spacy"
+    backend="transformers",  # higher NER accuracy
     ner_model="dslim/bert-base-NER",
     ner_threshold=0.8,   # higher = fewer false positives
     harmful_threshold=0.6,
@@ -235,26 +256,36 @@ config = AIConfig(
 result = detect(text, ai_config=config)
 ```
 
+SpaCy NER option:
+
+```python
+config = AIConfig(
+    backend="spacy",
+    spacy_model="en_core_web_sm",
+)
+result = detect(text, ai_config=config)
+```
+
+Harmful detection behavior in AI path:
+- Uses transformer harmful model when available.
+- If unavailable/fails, falls back to regex harmful detection.
+- Non-default `harmful_model` values emit a warning.
+
 ## Architecture
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│                   detect(text, mode=...)                  │
-├────────────────────────┬─────────────────────────────────┤
-│     mode='regex'       │          mode='ai'               │
-│  regex_detectors.py    │       ai_detectors.py            │
-│  ┌──────────────────┐  │  ┌──────────────────────────┐   │
-│  │ Email / Phone    │  │  │ Regex (structured PII)   │   │
-│  │ SSN / CC / DOB   │  │  │ + AI NER (names/locs/    │   │
-│  │ Secrets          │  │  │   orgs via transformers) │   │
-│  │ Harmful (regex)  │  │  │ + AI harmful (context)   │   │
-│  └──────────────────┘  │  └──────────────────────────┘   │
-│            ↓           │              ↓                   │
-│       core_patterns.py (shared patterns, types, redaction)│
-└───────────────────────────────────────────────────────────┘
-                          ↓
+┌────────────────────────────────────────────────────────────┐
+│      detect(text, targets=..., ai_config=...)             │
+├──────────────────────────┬─────────────────────────────────┤
+│ default (no ai_config)   │ ai_config provided              │
+│ regex_detectors.py       │ ai_detectors.py                 │
+│                          │ - structured PII via regex      │
+│ - structured PII         │ - NER via transformers or spacy │
+│ - secrets via regex      │ - harmful via transformer       │
+│ - harmful via regex      │   with regex fallback           │
+└──────────────────────────┴─────────────────────────────────┘
+                         ↓
                     DetectionResult
-             (identical for both modes)
 ```
 
 ## Integration Example — GitHub App PR Scanner
@@ -281,7 +312,7 @@ def scan_pr_diff(diff: str, is_paid_user: bool) -> dict:
 
 ## Performance
 
-| Text length | Regex | AI |
+| Text length | Default (regex) | AI (`ai_config`) |
 |-------------|-------|----|
 | ~50 chars | 1–2ms | 50–100ms |
 | ~500 chars | 2–3ms | 100–150ms |

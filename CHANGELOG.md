@@ -3,20 +3,18 @@
 All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2025-01-XX
+## [0.2.4] - 2026-03-02
 
-### Initial Release
+### Updated release Release
 
 **Zero Harm AI Detectors** is a privacy and content safety detection library
 offering two modes through a single unified API.
 
-#### Detection Modes
+#### Unified API
 
-- **`mode='regex'`** — Fast pattern-based detection (1–5ms). No ML dependencies.
-  Best for structured data at high throughput.
-- **`mode='ai'`** — Transformer-based detection (50–200ms). Requires
-  `pip install zero_harm_ai_detectors[ai]`. Best for unstructured text with
-  names, locations, and organisations.
+- `detect(text)` defaults to regex path.
+- `detect(text, ai_config=AIConfig(...))` enables AI path.
+- `targets=DetectTarget...` controls what is scanned (`PII`, `SECRET`, `HARMFUL`).
 
 #### PII Detection
 
@@ -53,6 +51,10 @@ Six pattern categories with multi-factor severity:
 | `insult` | Contributes to escalation |
 | `obscene` | Contributes to escalation |
 
+AI harmful behavior:
+- Attempts transformer harmful classification first.
+- Falls back to regex harmful classification if transformer backend/model is unavailable or fails.
+
 #### Redaction Strategies
 
 `token` · `mask_all` · `mask_last4` · `hash`
@@ -70,4 +72,4 @@ Six pattern categories with multi-factor severity:
 | Install | Dependencies |
 |---------|-------------|
 | `pip install zero_harm_ai_detectors` | `regex` only |
-| `pip install zero_harm_ai_detectors[ai]` | + `transformers`, `torch`, `sentencepiece` |
+| `pip install zero_harm_ai_detectors[ai]` | + `transformers`, `torch`, `spacy`, `sentencepiece` |
