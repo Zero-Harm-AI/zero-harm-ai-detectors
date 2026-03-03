@@ -11,6 +11,10 @@ permissions:
   actions: read
   checks: write
 
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test-basic:
     runs-on: ubuntu-latest
@@ -106,15 +110,76 @@ jobs:
     
     - name: Build package
       run: python -m build
-    
-    - name: Publish to TestPyPI (optional)
+
+    - name: Validate distribution metadata
+      run: twine check dist/*
+
+    - name: Validate built version matches tag
+      run: |
+        python - <<'PY'
+        import pathlib
+        import re
+        import sys
+
+        expected = "${{ steps.version.outputs.VERSION }}"
+        dist = pathlib.Path("dist")
+        files = list(dist.glob("*.whl")) + list(dist.glob("*.tar.gz"))
+        if not files:
+            raise SystemExit("No build artifacts found in dist/.")
+
+        # Wheel: pkg-<version>-...
+        # Sdist: pkg-<version>.tar.gz
+        pattern = re.compile(r"zero_harm_ai_detectors-([0-9][^-/]*)")
+        found = set()
+        for f in files:
+            m = pattern.search(f.name)
+            if m:
+                found.add(m.group(1))
+
+        if not found:
+            raise SystemExit(f"Could not parse version from artifacts: {[f.name for f in files]}")
+        if found != {expected}:
+            raise SystemExit(
+                f"Built artifact versions {sorted(found)} do not match tag version {expected}."
+            )
+        print(f"Artifact versions verified: {expected}")
+        PY
+
+    - name: Preflight - ensure version does not already exist on PyPI
+      run: |
+        python - <<'PY'
+        import json
+        import urllib.request
+        import urllib.error
+
+        version = "${{ steps.version.outputs.VERSION }}"
+        package = "zero_harm_ai_detectors"
+        url = f"https://pypi.org/pypi/{package}/json"
+        try:
+            with urllib.request.urlopen(url, timeout=15) as r:
+                data = json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                print("Package does not yet exist on PyPI. Proceeding.")
+                raise SystemExit(0)
+            raise
+
+        releases = data.get("releases", {})
+        if version in releases and releases[version]:
+            raise SystemExit(
+                f"Version {version} already exists on PyPI; publish a new tag/version."
+            )
+        print(f"Version {version} not found on PyPI. Proceeding.")
+        PY
+
+    - name: Preflight - publish to TestPyPI
+      if: ${{ secrets.TEST_PYPI_API_TOKEN != '' }}
       env:
         TWINE_USERNAME: __token__
         TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
       run: |
         twine upload --repository testpypi dist/* --skip-existing
-      continue-on-error: true
-    
+
     - name: Publish to PyPI
       env:
         TWINE_USERNAME: __token__
