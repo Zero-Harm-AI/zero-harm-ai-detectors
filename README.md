@@ -346,5 +346,4 @@ Contact: `info@scalapps.com`
 ## Links
 
 - **PyPI**: https://pypi.org/project/zero-harm-ai-detectors/
-- **GitHub**: https://github.com/zeroharm-ai/zero-harm-ai-detectors
-- **Issues**: https://github.com/zeroharm-ai/zero-harm-ai-detectors/issues
+- **Issues**: https://scalapps.com
