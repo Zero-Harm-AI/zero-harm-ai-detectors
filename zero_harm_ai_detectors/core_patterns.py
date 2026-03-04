@@ -262,47 +262,90 @@ GENERIC_SECRET_RE = re.compile(
 HARMFUL_PATTERNS = {
     # Toxic/offensive language (broad catch-all)
     'toxic': re.compile(
-        r'\b(?:fuck|shit|damn|hell|ass|bitch|bastard|crap|piss|whore|slut|'
-        r'dickhead|asshole|dumbass|jackass|moron|idiot|stupid|'
+        r'\b(?:fuck|fucker|fuckhead|motherfucker|shit|shithead|dipshit|'
+        r'damn|hell|ass|asshat|bitch|bastard|crap|piss|whore|slut|'
+        r'dickhead|asshole|dumbass|jackass|douchebag|moron|idiot|stupid|'
+        r'twat|wanker|prick|arsehole|bollocks|tosser|'
+        r'dimwit|halfwit|imbecile|buffoon|nitwit|dolt|dunce|schmuck|'
         r'hate|hated|hates|hating|despise|despises|loathe|loathes)\b',
         re.IGNORECASE
     ),
+
     # Single-word threat verbs (higher severity when combined with target)
     'threat': re.compile(
-        r'\b(?:kill|murder|hurt|harm|stab|shoot|attack|destroy|beat|punch|'
-        r'kick|slap|hit|strike|assault|rape|torture|mutilate|strangle|'
-        r'choke|bomb|explode|burn|lynch|hang|drown|suffocate|poison)\b',
+        r'\b(?:kill|murder|hurt|harm|stab|slash|knife|shoot|snipe|'
+        r'attack|destroy|beat|punch|kick|slap|hit|strike|assault|'
+        r'rape|torture|mutilate|strangle|choke|bomb|explode|burn|'
+        r'lynch|hang|drown|suffocate|poison|maim|wound|behead|'
+        r'decapitate|dismember|execute|exterminate|annihilate|'
+        r'obliterate|stalk)\b',
         re.IGNORECASE
     ),
+
     # Explicit threat phrases — highest signal, always high severity
     'threat_phrases': re.compile(
-        r'\b(?:going\s+to\s+(?:kill|hurt|harm|attack|destroy)|'
+        r'\b(?:going\s+to\s+(?:kill|hurt|harm|attack|destroy|find\s+you)|'
         r'i\s+will\s+(?:kill|hurt|harm|attack|destroy)|'
         r"i'll\s+(?:kill|hurt|harm|attack|destroy)|"
         r'gonna\s+(?:kill|hurt|harm|attack|destroy)|'
         r'want\s+(?:you|to)\s+dead|'
         r'should\s+(?:kill|die|be\s+killed)|'
         r'deserve\s+to\s+(?:die|be\s+killed|suffer)|'
-        r'hope\s+you\s+(?:die|get\s+killed|suffer))\b',
+        r'hope\s+you\s+(?:die|get\s+killed|suffer)|'
+        r"you\s*(?:\'re|are)\s+(?:dead|finished|done)|"
+        r'watch\s+your\s+back|'
+        r'i\s+know\s+where\s+you\s+live|'
+        r'make\s+you\s+(?:pay|suffer|regret))\b',
         re.IGNORECASE
     ),
+
     # Personal insults
     'insult': re.compile(
         r'\b(?:stupid|idiot|moron|dumb|retard|loser|pathetic|worthless|'
         r'useless|garbage|trash|scum|vermin|disgusting|repulsive|'
-        r'ugly|fat|pig|slob|freak|creep|weirdo|psycho|crazy|insane)\b',
+        r'ugly|fat|pig|slob|freak|creep|weirdo|psycho|crazy|insane|'
+        r'jerk|prick|schmuck|douchebag|asshat|tool|twit|'
+        r'airhead|dimwit|halfwit|imbecile|dolt|nitwit|buffoon)\b',
         re.IGNORECASE
     ),
+
     # Identity-based hate speech — always high severity
     'identity_hate': re.compile(
-        r'\b(?:fag|faggot|dyke|tranny|nigger|nigga|chink|gook|spic|wetback|'
-        r'kike|beaner|raghead|towelhead|nazi|supremacist)\b',
+        r'\b(?:fag|faggot|dyke|tranny|'
+        r'nigger|nigga|coon|spook|'
+        r'chink|gook|jap|slope|zipperhead|'
+        r'spic|wetback|beaner|gringo|cholo|'
+        r'kike|heeb|hymie|'
+        r'raghead|towelhead|camel\s*jockey|sand\s*n\w+|paki|'
+        r'wop|dago|polak|kraut|mick|'
+        r'redskin|injun|halfbreed|mongrel|'
+        r'nazi|supremacist|white\s*trash)\b',
         re.IGNORECASE
     ),
+
     # Obscene/sexual content
     'obscene': re.compile(
-        r'\b(?:cock|dick|pussy|vagina|cunt|tits|boobs|porn|'
-        r'masturbate|orgasm|screw|bang|hump)\b',
+        r'\b(?:cock|dick|pussy|vagina|cunt|tits|boobs|titties|'
+        r'cum|jizz|anal|blowjob|handjob|rimjob|orgy|dildo|'
+        r'porn|masturbate|orgasm|screw|bang|hump|nude|nudes|XXX)\b',
+        re.IGNORECASE
+    ),
+
+    # Self-harm / suicide — critical for mental health moderation
+    'self_harm': re.compile(
+        r'\b(?:kill\s+myself|end\s+my\s+life|take\s+my\s+(?:own\s+)?life|'
+        r'want\s+to\s+die|wish\s+(?:i\s+were|i\s+was)\s+dead|'
+        r'suicide|suicidal|self[\-\s]harm|cut\s+myself|'
+        r'overdose\s+on|slit\s+my\s+wrists)\b',
+        re.IGNORECASE
+    ),
+
+    # Doxxing / personal info threats
+    'doxxing': re.compile(
+        r'\b(?:dox(?:x)?(?:ing|ed)?|post\s+your\s+(?:address|info|details)|'
+        r'leak\s+your\s+(?:info|address|details)|'
+        r'expose\s+you(?:r)?|find\s+where\s+you\s+live|'
+        r'i\s+know\s+where\s+you\s+live)\b',
         re.IGNORECASE
     ),
 }

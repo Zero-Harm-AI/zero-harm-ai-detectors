@@ -466,7 +466,13 @@ def _detect_harmful_raw(text: str) -> HarmfulResult:
     if total_matches == 0:
         return HarmfulResult(harmful=False, severity="none", scores={})
 
-    if counts.get("identity_hate", 0) > 0 or counts.get("threat_phrases", 0) > 0:
+    # High-priority categories are escalated immediately.
+    if (
+        counts.get("identity_hate", 0) > 0
+        or counts.get("threat_phrases", 0) > 0
+        or counts.get("self_harm", 0) > 0
+        or counts.get("doxxing", 0) > 0
+    ):
         severity = "high"
     elif counts.get("threat", 0) >= 2 or total_matches >= 6:
         severity = "high"
@@ -480,6 +486,7 @@ def _detect_harmful_raw(text: str) -> HarmfulResult:
     score_weights = {
         "toxic": 0.15, "threat": 0.20, "threat_phrases": 0.25,
         "insult": 0.15, "identity_hate": 0.30, "obscene": 0.15,
+        "self_harm": 0.30, "doxxing": 0.25,
     }
     scores = {
         cat: min(1.0, 0.3 + count * score_weights.get(cat, 0.15))
