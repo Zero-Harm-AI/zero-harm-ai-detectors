@@ -180,6 +180,15 @@ jobs:
       run: |
         twine upload --repository testpypi dist/* --skip-existing
 
+    - name: Preflight - require PyPI token
+      env:
+        PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+      run: |
+        if [ -z "$PYPI_API_TOKEN" ]; then
+          echo "PYPI_API_TOKEN is not set. Configure it in repository secrets."
+          exit 1
+        fi
+
     - name: Publish to PyPI
       env:
         TWINE_USERNAME: __token__
@@ -190,7 +199,7 @@ jobs:
     - name: Create GitHub Release
       uses: softprops/action-gh-release@v1
       with:
-        token: ${{ secrets.BACKEND_REPO_TOKEN }}
+        token: ${{ secrets.GITHUB_TOKEN }}
         tag_name: ${{ github.ref_name }}
         name: Release ${{ github.ref_name }}
         body: |
