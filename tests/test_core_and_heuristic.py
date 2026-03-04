@@ -612,6 +612,13 @@ class TestPhoneDetection:
     def test_no_phone(self):
         assert detect_phones("No phone here") == []
 
+    def test_phone_not_classified_as_drivers_license(self):
+        result = detect("503-730-0669", targets=DetectTarget.PII)
+        det_types = {d.type for d in result.detections}
+        assert "PHONE" in det_types
+        assert "DRIVERS_LICENSE" not in det_types
+        assert result.redacted_text == "[REDACTED_PHONE]"
+
 
 # ============================================================
 # SSN Detection

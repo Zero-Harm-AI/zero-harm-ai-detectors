@@ -145,13 +145,16 @@ DOB_RE = re.compile(
     r')\b'
 )
 
-# Driver's license (US state patterns - simplified)
+# Driver's license (US state patterns - conservative)
+# Avoid matching plain phone-like numeric groups unless license context exists.
 DRIVERS_LICENSE_RE = re.compile(
     r'\b(?:'
-    r'[A-Z]\d{7,8}'           # Common format: A1234567
+    r'[A-Z]\d{7,8}'  # Common format: A1234567
     r'|'
-    r'\d{1,3}[-\s]?\d{2,3}[-\s]?\d{4}'  # Numeric formats
-    r')\b'
+    r'(?:dl|d\/l|driver(?:\'s)?\s+license|license(?:\s+no)?|lic(?:\s+no)?)'
+    r'\s*[:#-]?\s*[A-Z0-9][A-Z0-9\-\s]{5,15}'
+    r')\b',
+    re.IGNORECASE
 )
 
 # Medical Record Number
