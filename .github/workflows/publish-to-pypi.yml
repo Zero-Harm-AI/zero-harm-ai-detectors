@@ -14,7 +14,7 @@ permissions:
 jobs:
   test-basic:
     runs-on: ubuntu-latest
-    name: Basic Tests (Regex Only)
+    name: "Test – heuristic mode (no AI deps)"
     
     steps:
     - uses: actions/checkout@v4
@@ -26,7 +26,7 @@ jobs:
       with:
         python-version: '3.9'
     
-    - name: Install dependencies
+    - name: Install base dependencies
       run: |
         python -m pip install --upgrade pip
         pip install pytest pytest-cov build twine setuptools-scm
@@ -34,10 +34,10 @@ jobs:
     - name: Install package (base only)
       run: pip install -e .
     
-    - name: Run basic tests
+    - name: Run tests
       run: |
-        # Only run tests that don't require AI
-        pytest tests/test_detectors.py --cov=zero_harm_ai_detectors --cov-report=xml
+        # AI tests skip automatically when AI deps are unavailable.
+        pytest tests/ --cov=zero_harm_ai_detectors --cov-report=xml -v
     
     - name: Lint with flake8
       run: |
@@ -46,7 +46,7 @@ jobs:
 
   test-ai:
     runs-on: ubuntu-latest
-    name: AI Tests (With Transformers)
+    name: "Test – AI mode (transformers + torch)"
     
     steps:
     - uses: actions/checkout@v4
@@ -58,29 +58,46 @@ jobs:
       with:
         python-version: '3.9'
     
-    - name: Cache models
-      uses: actions/cache@v3
+    - name: Cache HuggingFace models
+      uses: actions/cache@v4
       with:
         path: ~/.cache/huggingface
-        key: ${{ runner.os }}-transformers-${{ hashFiles('**/pyproject.toml') }}
-        restore-keys: |
-          ${{ runner.os }}-transformers-
+        key: hf-models-${{ hashFiles('zero_harm_ai_detectors/ai_detectors.py') }}
+        restore-keys: hf-models-
     
-    - name: Install dependencies
+    - name: Install AI dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install pytest pytest-cov
+        pip install pytest pytest-cov setuptools-scm
+        pip install torch --index-url https://download.pytorch.org/whl/cpu
     
     - name: Install package with AI dependencies
-      run: pip install -e .[ai]
-    
-    - name: Run AI tests
+      run: pip install -e ".[ai]"
+
+    - name: Pre-warm HuggingFace model cache
       run: |
-        pytest tests/test_ai_detectors.py -v
+        python - <<'EOF'
+        from transformers import AutoTokenizer, AutoModelForTokenClassification
+        from transformers import AutoModelForSequenceClassification
+        from zero_harm_ai_detectors.ai_detectors import AIConfig
+        cfg = AIConfig()
+        print(f"Downloading NER model: {cfg.ner_model}")
+        AutoTokenizer.from_pretrained(cfg.ner_model)
+        AutoModelForTokenClassification.from_pretrained(cfg.ner_model)
+        print(f"Downloading harmful-content model: {cfg.harmful_model}")
+        AutoTokenizer.from_pretrained(cfg.harmful_model)
+        AutoModelForSequenceClassification.from_pretrained(cfg.harmful_model)
+        print("All models cached.")
+        EOF
+
+    - name: Run tests (all, including AI)
+      run: |
+        pytest tests/ --cov=zero_harm_ai_detectors --cov-report=xml -v
 
   publish:
     needs: [test-basic, test-ai]
     runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
     
     steps:
     - uses: actions/checkout@v4
@@ -144,6 +161,7 @@ jobs:
   trigger-backend-update:
     needs: publish
     runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
     
     steps:
     - name: Extract version

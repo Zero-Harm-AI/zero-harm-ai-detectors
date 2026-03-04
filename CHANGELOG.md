@@ -12,13 +12,13 @@ offering two modes through a single unified API.
 
 #### Unified API
 
-- `detect(text)` defaults to regex path.
+- `detect(text)` defaults to heuristic path.
 - `detect(text, ai_config=AIConfig(...))` enables AI path.
 - `targets=DetectTarget...` controls what is scanned (`PII`, `SECRET`, `HARMFUL`).
 
 #### PII Detection
 
-| Type | Regex | AI |
+| Type | Heuristic | AI |
 |------|-------|----|
 | Email | ✅ 99% | ✅ 99% |
 | Phone | ✅ 95% | ✅ 95% |
@@ -53,7 +53,7 @@ Six pattern categories with multi-factor severity:
 
 AI harmful behavior:
 - Attempts transformer harmful classification first.
-- Falls back to regex harmful classification if transformer backend/model is unavailable or fails.
+- Falls back to heuristic harmful classification if transformer backend/model is unavailable or fails.
 
 #### Redaction Strategies
 
@@ -63,7 +63,7 @@ AI harmful behavior:
 
 - `core_patterns.py` — single source of truth for all patterns, validators,
   result types, and redaction utilities
-- `regex_detectors.py` — regex detection mode
+- `heuristic_detectors.py` — heuristic detection mode
 - `ai_detectors.py` — AI detection mode (optional dependency)
 - `input_validation.py` — DoS/ReDoS protection
 
@@ -71,5 +71,5 @@ AI harmful behavior:
 
 | Install | Dependencies |
 |---------|-------------|
-| `pip install zero_harm_ai_detectors` | `regex` only |
+| `pip install zero_harm_ai_detectors` | `heuristic` only |
 | `pip install zero_harm_ai_detectors[ai]` | + `transformers`, `torch`, `spacy`, `sentencepiece` |

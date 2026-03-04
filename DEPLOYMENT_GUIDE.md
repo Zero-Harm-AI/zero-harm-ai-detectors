@@ -32,7 +32,7 @@ git push origin main --tags
 
 This triggers the `publish-to-pypi.yml` workflow which:
 
-1. Runs `test-basic` (regex + core pattern tests)
+1. Runs `test-basic` (heuristic + core pattern tests)
 2. Runs `test-ai` (transformer tests, with model caching)
 3. Builds and publishes to PyPI
 4. Creates a GitHub Release
@@ -50,7 +50,10 @@ gh run watch
 
 When the library is published the backend workflow automatically:
 
-1. Updates `requirements.txt` with the new version
+> Note: `requirements.txt` below is in the `zero-harm-ai-backend` repository,
+> not in this `zero-harm-ai-detectors` library repository.
+
+1. Updates backend `requirements.txt` with the new version
 2. Runs tests against the new library
 3. Commits the change
 4. Triggers a Render deployment
@@ -173,7 +176,7 @@ print("✅ Performance test passed")
 
 ## Performance Tuning
 
-### Use default regex path for high-volume scanning
+### Use default heuristic path for high-volume scanning
 
 ```python
 result = detect(text)   # 1–5ms vs 50–200ms for AI path
@@ -210,7 +213,7 @@ result = detect(text, ai_config=config)
 |---------|-----|
 | `ImportError: No module named 'transformers'` | `pip install 'zero_harm_ai_detectors[ai]'` |
 | `RuntimeError: CUDA out of memory` | Use `AIConfig(device="cpu")` |
-| Response time > 1s | Use `targets=DetectTarget.PII | DetectTarget.SECRET` or default regex path |
+| Response time > 1s | Use `targets=DetectTarget.PII | DetectTarget.SECRET` or default heuristic path |
 | `OSError: Can't load model` | `rm -rf ~/.cache/huggingface && pip install --upgrade transformers torch` |
 
 ## Success Metrics

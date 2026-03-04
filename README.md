@@ -1,6 +1,6 @@
 # Zero Harm AI Detectors
 
-**Privacy & content safety detection with regex default and optional AI config.**
+**Privacy & content safety detection with heuristic default and optional AI config.**
 
 [![PyPI version](https://badge.fury.io/py/zero-harm-ai-detectors.svg)](https://pypi.org/project/zero-harm-ai-detectors/)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
@@ -23,7 +23,7 @@
 ## Installation
 
 ```bash
-# Regex mode only (fast, no ML dependencies)
+# Heuristic mode only (fast, no ML dependencies)
 pip install zero_harm_ai_detectors
 
 # With AI mode (~2 GB model download on first use)
@@ -35,7 +35,7 @@ pip install 'zero_harm_ai_detectors[ai]'
 ```python
 from zero_harm_ai_detectors import detect, AIConfig
 
-# Regex mode (default) — fast, great for structured data
+# Heuristic mode (default) — fast, great for structured data
 result = detect("Email: john@example.com, SSN: 123-45-6789")
 print(result.redacted_text)
 # → Email: [REDACTED_EMAIL], SSN: [REDACTED_SSN]
@@ -51,13 +51,13 @@ print(result.detections)
 Both modes return an identical `DetectionResult`:
 
 ```python
-result = detect(text)  # regex
+result = detect(text)  # heuristic
 result_ai = detect(text, ai_config=AIConfig())  # ai
 
 result.original_text   # str   — original input
 result.redacted_text   # str   — sensitive content replaced
 result.detections      # list  — List[Detection]
-result.mode            # str   — "regex" or "ai"
+result.mode            # str   — "heuristic" or "ai"
 result.harmful         # bool  — harmful content found
 result.severity        # str   — "none" | "low" | "medium" | "high"
 result.harmful_scores  # dict  — per-category scores
@@ -90,7 +90,7 @@ detect(text, targets=DetectTarget.PII | DetectTarget.SECRET)
 
 ## PII Detection
 
-### Structured data (regex, 95–99% accuracy)
+### Structured data (heuristic, 95–99% accuracy)
 
 ```python
 from zero_harm_ai_detectors import (
@@ -110,9 +110,9 @@ cards = detect_credit_cards("Card: 4532-0151-1283-0366")
 # → [Detection(CREDIT_CARD, '4532-0151-1283-0366', confidence=0.99)]  # Luhn validated
 ```
 
-### Person names — regex mode (tiered confidence)
+### Person names — heuristic mode (tiered confidence)
 
-Regex-mode person name detection uses three tiers to balance recall against
+Heuristic-mode person name detection uses three tiers to balance recall against
 false positives. Every `PERSON` detection carries `metadata["tier"]` and a
 confidence value from the documented set `{0.20, 0.45, 0.60}`.
 
@@ -155,7 +155,7 @@ titled_only = [d for d in detections if d.metadata.get("tier") == "titled"]
 ```
 
 > **Tip:** For reliable person-name detection (85–95% accuracy) use
-> `detect(text, ai_config=AIConfig())` instead. The regex tiers are best suited to
+> `detect(text, ai_config=AIConfig())` instead. The heuristic tiers are best suited to
 > structured forms and templated text where titles or context keywords are
 > consistently present.
 
@@ -175,7 +175,7 @@ for d in result.detections:
 
 ## Secrets Detection
 
-Three-tier detection, always uses regex (95%+ accuracy):
+Three-tier detection, always uses heuristic matching (95%+ accuracy):
 
 ```python
 from zero_harm_ai_detectors import detect_secrets_heuristic
@@ -268,7 +268,7 @@ result = detect(text, ai_config=config)
 
 Harmful detection behavior in AI path:
 - Uses transformer harmful model when available.
-- If unavailable/fails, falls back to regex harmful detection.
+- If unavailable/fails, falls back to heuristic harmful detection.
 - Non-default `harmful_model` values emit a warning.
 
 ## Architecture
@@ -278,11 +278,11 @@ Harmful detection behavior in AI path:
 │      detect(text, targets=..., ai_config=...)             │
 ├──────────────────────────┬─────────────────────────────────┤
 │ default (no ai_config)   │ ai_config provided              │
-│ regex_detectors.py       │ ai_detectors.py                 │
-│                          │ - structured PII via regex      │
+│ heuristic_detectors.py   │ ai_detectors.py                 │
+│                          │ - structured PII via heuristic  │
 │ - structured PII         │ - NER via transformers or spacy │
-│ - secrets via regex      │ - harmful via transformer       │
-│ - harmful via regex      │   with regex fallback           │
+│ - secrets via heuristic  │ - harmful via transformer       │
+│ - harmful via heuristic  │   with heuristic fallback       │
 └──────────────────────────┴─────────────────────────────────┘
                          ↓
                     DetectionResult
@@ -312,7 +312,7 @@ def scan_pr_diff(diff: str, is_paid_user: bool) -> dict:
 
 ## Performance
 
-| Text length | Default (regex) | AI (`ai_config`) |
+| Text length | Default (heuristic) | AI (`ai_config`) |
 |-------------|-------|----|
 | ~50 chars | 1–2ms | 50–100ms |
 | ~500 chars | 2–3ms | 100–150ms |
