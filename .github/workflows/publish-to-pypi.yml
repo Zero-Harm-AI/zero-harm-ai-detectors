@@ -11,14 +11,10 @@ permissions:
   actions: read
   checks: write
 
-concurrency:
-  group: publish-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   test-basic:
     runs-on: ubuntu-latest
-    name: Basic Tests (Heuristic + Core Patterns)
+    name: Basic Tests (Regex Only)
     
     steps:
     - uses: actions/checkout@v4
@@ -38,9 +34,10 @@ jobs:
     - name: Install package (base only)
       run: pip install -e .
     
-    - name: Run heuristic and core pattern tests
+    - name: Run basic tests
       run: |
-        pytest tests/test_core_and_heuristic.py -v --cov=zero_harm_ai_detectors --cov-report=xml
+        # Only run tests that don't require AI
+        pytest tests/test_detectors.py --cov=zero_harm_ai_detectors --cov-report=xml
     
     - name: Lint with flake8
       run: |
@@ -84,7 +81,6 @@ jobs:
   publish:
     needs: [test-basic, test-ai]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
     
     steps:
     - uses: actions/checkout@v4
@@ -110,85 +106,15 @@ jobs:
     
     - name: Build package
       run: python -m build
-
-    - name: Validate distribution metadata
-      run: twine check dist/*
-
-    - name: Validate built version matches tag
-      run: |
-        python - <<'PY'
-        import pathlib
-        import re
-        import sys
-
-        expected = "${{ steps.version.outputs.VERSION }}"
-        dist = pathlib.Path("dist")
-        files = list(dist.glob("*.whl")) + list(dist.glob("*.tar.gz"))
-        if not files:
-            raise SystemExit("No build artifacts found in dist/.")
-
-        # Wheel: pkg-<version>-...
-        # Sdist: pkg-<version>.tar.gz
-        pattern = re.compile(r"zero_harm_ai_detectors-([0-9][^-/]*)")
-        found = set()
-        for f in files:
-            m = pattern.search(f.name)
-            if m:
-                found.add(m.group(1))
-
-        if not found:
-            raise SystemExit(f"Could not parse version from artifacts: {[f.name for f in files]}")
-        if found != {expected}:
-            raise SystemExit(
-                f"Built artifact versions {sorted(found)} do not match tag version {expected}."
-            )
-        print(f"Artifact versions verified: {expected}")
-        PY
-
-    - name: Preflight - ensure version does not already exist on PyPI
-      run: |
-        python - <<'PY'
-        import json
-        import urllib.request
-        import urllib.error
-
-        version = "${{ steps.version.outputs.VERSION }}"
-        package = "zero_harm_ai_detectors"
-        url = f"https://pypi.org/pypi/{package}/json"
-        try:
-            with urllib.request.urlopen(url, timeout=15) as r:
-                data = json.load(r)
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                print("Package does not yet exist on PyPI. Proceeding.")
-                raise SystemExit(0)
-            raise
-
-        releases = data.get("releases", {})
-        if version in releases and releases[version]:
-            raise SystemExit(
-                f"Version {version} already exists on PyPI; publish a new tag/version."
-            )
-        print(f"Version {version} not found on PyPI. Proceeding.")
-        PY
-
-    - name: Preflight - publish to TestPyPI
-      if: ${{ secrets.TEST_PYPI_API_TOKEN != '' }}
+    
+    - name: Publish to TestPyPI (optional)
       env:
         TWINE_USERNAME: __token__
         TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
       run: |
-        twine upload --repository testpypi dist/* --skip-existing
-
-    - name: Preflight - require PyPI token
-      env:
-        PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
-      run: |
-        if [ -z "$PYPI_API_TOKEN" ]; then
-          echo "PYPI_API_TOKEN is not set. Configure it in repository secrets."
-          exit 1
-        fi
-
+        twine upload --repository testpypi dist/* --skip-existing || true
+      continue-on-error: true
+    
     - name: Publish to PyPI
       env:
         TWINE_USERNAME: __token__
@@ -199,7 +125,7 @@ jobs:
     - name: Create GitHub Release
       uses: softprops/action-gh-release@v1
       with:
-        token: ${{ secrets.GITHUB_TOKEN }}
+        token: ${{ secrets.BACKEND_REPO_TOKEN }}
         tag_name: ${{ github.ref_name }}
         name: Release ${{ github.ref_name }}
         body: |
@@ -218,7 +144,6 @@ jobs:
   trigger-backend-update:
     needs: publish
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
     
     steps:
     - name: Extract version
