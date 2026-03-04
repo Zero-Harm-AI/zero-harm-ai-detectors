@@ -332,9 +332,16 @@ pytest tests/ --cov=zero_harm_ai_detectors
 pytest tests/test_core_and_heuristic.py -v
 ```
 
-## License
+## Licensing
 
-MIT — see [LICENSE](LICENSE).
+The open-source core of this project is licensed under MIT.
+
+- Open-source license: [LICENSE](LICENSE)
+- Commercial licensing terms: [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md)
+
+Commercial licensing is available for organizations that need contractual terms
+such as support/SLA, warranty, indemnity, or other enterprise conditions.
+Contact: `info@scalapps.com`
 
 ## Links
 

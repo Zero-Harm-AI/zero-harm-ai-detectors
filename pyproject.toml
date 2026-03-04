@@ -47,9 +47,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/zeroharm-ai/zero-harm-ai-detectors"
-Documentation = "https://zeroharm.ai/docs"
-Repository = "https://github.com/zeroharm-ai/zero-harm-ai-detectors"
+Homepage = "https://scalapps.com"
+Documentation = "https://scalapps.com/docs"
+License = "https://scalapps.com/docs/LICENSE"
+Commercial = "https://scalapps.com/docs/LICENSE-COMMERCIAL.md"
 
 [tool.setuptools_scm]
 write_to = "zero_harm_ai_detectors/_version.py"
