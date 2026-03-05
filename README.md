@@ -337,7 +337,7 @@ pytest tests/test_core_and_heuristic.py -v
 The open-source core of this project is licensed under MIT.
 
 - Open-source license: https://scalapps.com/docs/LICENSE
-- Commercial licensing terms: https://scalapps.com/docs/LICENSE-COMMERCIAL.md
+- Commercial licensing terms: https://scalapps.com/docs/LICENSE-COMMERCIAL
 
 Commercial licensing is available for organizations that need contractual terms
 such as support/SLA, warranty, indemnity, or other enterprise conditions.
