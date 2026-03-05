@@ -11,7 +11,7 @@ This file describes the commercial licensing path for `zero_harm_ai_detectors`.
 
 Commercial terms (including support/SLA, warranty, indemnity, private support,
 and other contractual requirements) are provided only under a signed commercial
-license agreement with Zero Harm AI.
+license agreement with Zero Harm AI, LLC.
 
 To request commercial licensing terms, contact:
 

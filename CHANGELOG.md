@@ -3,9 +3,18 @@
 All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+
+## [0.2.5] - 2026-03-04
+
+### Updated release Release
+- Bug fixes
+- Licensing update
+
 ## [0.2.4] - 2026-03-02
 
 ### Updated release Release
+- Better heuristic detection of harmful text to include self-harm and doxxing
+- Added SpaCy NER detection in AI mode
 
 **Zero Harm AI Detectors** is a privacy and content safety detection library
 offering two modes through a single unified API.

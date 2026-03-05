@@ -48,9 +48,9 @@ dev = [
 
 [project.urls]
 Homepage = "https://scalapps.com"
-Documentation = "https://scalapps.com/docs"
-License = "https://scalapps.com/docs/LICENSE"
-Commercial = "https://scalapps.com/docs/LICENSE-COMMERCIAL.md"
+Documentation = "https://scalapps.com/docs/ai_safety/PUBLIC_API_GUIDE.pdf"
+License = "https://scalapps.com/docs/LICENSE.txt"
+Commercial = "https://scalapps.com/docs/LICENSE-COMMERCIAL.txt"
 
 [tool.setuptools_scm]
 write_to = "zero_harm_ai_detectors/_version.py"
@@ -58,6 +58,9 @@ write_to = "zero_harm_ai_detectors/_version.py"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["zero_harm_ai_detectors*"]
+
+[tool.setuptools.package-data]
+zero_harm_ai_detectors = ["docs/*.md", "docs/*.pdf"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

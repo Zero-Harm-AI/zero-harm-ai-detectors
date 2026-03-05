@@ -79,14 +79,14 @@ git push origin main
 ### Health check
 
 ```bash
-curl https://zero-harm-ai-backend.onrender.com/api/health_check
-# Expected: "Zero Harm AI Flask backend is running."
+curl https://scalapps-backend.onrender.com/api/health_check
+# Expected: "Scalapps Flask backend is running."
 ```
 
 ### Smoke test — PII detection
 
 ```bash
-curl -X POST https://zero-harm-ai-backend.onrender.com/api/check_privacy \
+curl -X POST https://scalapps-backend.onrender.com/api/check_privacy \
   -H "Content-Type: application/json" \
   -d '{"text": "Contact John Smith at john@example.com"}'
 ```
@@ -106,7 +106,7 @@ Expected response:
 ### Performance check
 
 ```bash
-time curl -X POST https://zero-harm-ai-backend.onrender.com/api/check_privacy \
+time curl -X POST https://scalapps-backend.onrender.com/api/check_privacy \
   -H "Content-Type: application/json" \
   -d '{"text": "Test text"}'
 # Target: < 500ms
@@ -120,7 +120,7 @@ time curl -X POST https://zero-harm-ai-backend.onrender.com/api/check_privacy \
 # test_integration.py
 import requests
 
-BASE = "https://zero-harm-ai-backend.onrender.com"
+BASE = "https://scalapps-backend.onrender.com"
 
 def test_email():
     r = requests.post(f"{BASE}/api/check_privacy", json={"text": "alice@example.com"})
@@ -160,7 +160,7 @@ python test_integration.py
 # test_performance.py
 import requests, time
 
-BASE = "https://zero-harm-ai-backend.onrender.com"
+BASE = "https://scalapps-backend.onrender.com"
 texts = ["Contact john@example.com", "Phone: 555-123-4567", "Meet Jane at Google"] * 10
 
 start = time.time()

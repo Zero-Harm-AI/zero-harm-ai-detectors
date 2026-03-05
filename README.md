@@ -275,7 +275,7 @@ Harmful detection behavior in AI path:
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│      detect(text, targets=..., ai_config=...)             │
+│      detect(text, targets=..., ai_config=...)              │
 ├──────────────────────────┬─────────────────────────────────┤
 │ default (no ai_config)   │ ai_config provided              │
 │ heuristic_detectors.py   │ ai_detectors.py                 │
