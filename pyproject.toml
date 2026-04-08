@@ -34,7 +34,8 @@ dependencies = [
 ai = [
     "transformers>=4.30.0",
     "torch>=2.0.0",
-    "spacy>=3.7.0",
+    "spacy>=3.7.0,<3.8.0; python_version < '3.10'",
+    "spacy>=3.8.0; python_version >= '3.10'",
     "sentencepiece",
     "protobuf",
 ]

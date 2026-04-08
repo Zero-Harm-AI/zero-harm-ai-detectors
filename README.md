@@ -30,6 +30,8 @@ pip install zero_harm_ai_detectors
 pip install 'zero_harm_ai_detectors[ai]'
 ```
 
+On Python 3.9, the `ai` extra installs the spaCy 3.7 line for compatibility.
+
 ## Quick Start
 
 ```python
