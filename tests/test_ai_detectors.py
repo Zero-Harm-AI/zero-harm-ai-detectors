@@ -36,6 +36,28 @@ needs_ai = pytest.mark.skipif(
 )
 
 
+class TestPersonEntitySanityFilter:
+    def test_rejects_harmful_verb_as_person(self):
+        from zero_harm_ai_detectors.ai_detectors import _is_plausible_person_entity
+
+        assert _is_plausible_person_entity("kill") is False
+
+    def test_rejects_wipe_as_person(self):
+        from zero_harm_ai_detectors.ai_detectors import _is_plausible_person_entity
+
+        assert _is_plausible_person_entity("wipe") is False
+
+    def test_rejects_lowercase_single_token(self):
+        from zero_harm_ai_detectors.ai_detectors import _is_plausible_person_entity
+
+        assert _is_plausible_person_entity("alice") is False
+
+    def test_accepts_capitalized_name(self):
+        from zero_harm_ai_detectors.ai_detectors import _is_plausible_person_entity
+
+        assert _is_plausible_person_entity("John Smith") is True
+
+
 @needs_ai
 class TestAIMode:
     """Tests for AI mode detection."""

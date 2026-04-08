@@ -41,6 +41,20 @@ from .heuristic_detectors import (
 
 logger = logging.getLogger(__name__)
 REQUIRED_HARMFUL_MODEL = "unitary/multilingual-toxic-xlm-roberta"
+NON_PERSON_HARMFUL_TOKENS = {
+    "attack",
+    "bomb",
+    "die",
+    "harm",
+    "hate",
+    "kill",
+    "murder",
+    "shoot",
+    "stab",
+    "threat",
+    "violence",
+    "wipe",
+}
 
 
 def _ai_dependency_import_error() -> ImportError:
@@ -77,6 +91,31 @@ def _has_spacy() -> bool:
 
 
 AI_AVAILABLE: bool = check_ai_available()
+
+
+def _is_plausible_person_entity(text: str) -> bool:
+    """
+    Suppress obvious NER false positives before emitting PERSON detections.
+
+    The AI NER backends occasionally label harmful verbs like "kill" as PERSON
+    in short sentences. We keep the filter intentionally narrow:
+    - reject empty spans
+    - reject known harmful/action words
+    - reject single-token lowercase spans
+    """
+    normalized = text.strip(" \t\r\n.,;:!?()[]{}\"'")
+    if not normalized:
+        return False
+
+    lowered = normalized.lower()
+    if lowered in NON_PERSON_HARMFUL_TOKENS:
+        return False
+
+    parts = normalized.split()
+    if len(parts) == 1 and not normalized[:1].isupper():
+        return False
+
+    return True
 
 
 # ============================================================
@@ -250,6 +289,8 @@ class NERDetector:
         for entity in results:
             label = entity.get("entity_group", entity.get("entity", ""))
             det_type = self.LABEL_MAP.get(label)
+            if det_type == DetectionType.PERSON.value and not _is_plausible_person_entity(entity["word"]):
+                continue
             if det_type and entity["score"] >= self.config.ner_threshold:
                 detections.append(Detection(
                     type=det_type,
@@ -268,6 +309,8 @@ class NERDetector:
         for ent in doc.ents:
             det_type = self.SPACY_LABEL_MAP.get(ent.label_)
             if det_type:
+                if det_type == DetectionType.PERSON.value and not _is_plausible_person_entity(ent.text):
+                    continue
                 detections.append(Detection(
                     type=det_type,
                     text=ent.text,
