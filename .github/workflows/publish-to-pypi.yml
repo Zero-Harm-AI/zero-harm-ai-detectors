@@ -157,32 +157,3 @@ jobs:
           ```
         draft: false
         prerelease: false
-
-  trigger-backend-update:
-    needs: publish
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    
-    steps:
-    - name: Extract version
-      id: version
-      run: |
-        VERSION=${GITHUB_REF#refs/tags/v}
-        echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
-    
-    - name: Wait for PyPI propagation
-      run: |
-        echo "Waiting 2 minutes for PyPI to propagate the new version..."
-        sleep 120
-    
-    - name: Trigger Backend Update
-      uses: peter-evans/repository-dispatch@v2
-      with:
-        token: ${{ secrets.BACKEND_REPO_TOKEN }}
-        repository: Zero-Harm-AI-LLC/zero-harm-ai-backend
-        event-type: library-updated
-        client-payload: |
-          {
-            "library_version": "${{ steps.version.outputs.VERSION }}",
-            "library_name": "zero_harm_ai_detectors"
-          }
