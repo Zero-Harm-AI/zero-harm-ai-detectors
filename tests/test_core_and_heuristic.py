@@ -797,6 +797,11 @@ class TestPersonNameHeuristicTiers:
         context = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "context"]
         assert all(d.confidence >= 0.40 for d in context)
 
+    def test_threat_phrase_not_misclassified_as_context_person(self):
+        result = detect_person_names_heuristic("I am going to kill you.")
+        context = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "context"]
+        assert context == []
+
     def test_bare_name_confidence_low(self):
         result = detect_person_names_heuristic("Meet John Smith tomorrow.")
         bare = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "bare"]

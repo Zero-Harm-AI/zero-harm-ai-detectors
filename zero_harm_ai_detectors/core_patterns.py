@@ -182,9 +182,8 @@ PERSON_NAME_TITLED_RE = re.compile(
 )
 
 PERSON_NAME_CONTEXT_RE = re.compile(
-    r'(?:(?:name|contact|from|to|cc|bcc|signed\s+by|authored\s+by)\s*[:\-]?\s*)'
-    r'([A-Z][a-z]{1,20}(?:\s+[A-Z]\.?\s+)?[A-Z][a-z]{1,20})\b',
-    re.IGNORECASE
+    r'(?:(?i:name|contact|from|to|cc|bcc|signed\s+by|authored\s+by)\s*[:\-]?\s*)'
+    r'([A-Z][a-z]{1,20}(?:\s+[A-Z]\.?\s+)?[A-Z][a-z]{1,20})\b'
 )
 
 # Low-confidence fallback: bare "First Last" without title/context
