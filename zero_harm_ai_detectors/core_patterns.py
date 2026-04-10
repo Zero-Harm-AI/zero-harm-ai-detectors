@@ -178,7 +178,7 @@ ADDRESS_RE = re.compile(
 # so callers can filter by confidence threshold if needed.
 PERSON_NAME_TITLED_RE = re.compile(
     r'\b(?:Mr|Mrs|Ms|Miss|Dr|Prof|Rev|Capt|Lt|Sgt|Cpl|Pvt)\.?\s+'
-    r'[A-Z][a-z]{1,20}(?:\s+[A-Z]\.?\s+)?[A-Z][a-z]{1,20}\b'
+    r'[A-Z][a-z]{1,20}(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]{1,20}\b'
 )
 
 PERSON_NAME_CONTEXT_RE = re.compile(
@@ -192,13 +192,13 @@ PERSON_NAME_CONTEXT_RE = re.compile(
     r'Signed\s+by|'
     r'Authored\s+by'
     r')\s*[:\-]?\s*)'
-    r'([A-Z][a-z]{1,20}(?:\s+[A-Z]\.?\s+)?[A-Z][a-z]{1,20})\b'
+    r'([A-Z][a-z]{1,20}(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]{1,20})\b'
 )
 
 # Low-confidence fallback: bare "First Last" without title/context
 # Kept for completeness but flagged with confidence=0.20
 PERSON_NAME_BARE_RE = re.compile(
-    r'\b[A-Z][a-z]{1,20}\s+(?:[A-Z]\.?\s+)?[A-Z][a-z]{1,20}\b'
+    r'\b[A-Z][a-z]{1,20}(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]{1,20}\b'
 )
 
 # ============================================================
