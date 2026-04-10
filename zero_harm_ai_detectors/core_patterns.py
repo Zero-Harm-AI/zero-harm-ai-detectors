@@ -182,7 +182,16 @@ PERSON_NAME_TITLED_RE = re.compile(
 )
 
 PERSON_NAME_CONTEXT_RE = re.compile(
-    r'(?:(?i:(?:name|contact|from|to|cc|bcc|signed\s+by|authored\s+by))\s*[:\-]?\s*)'
+    r'(?:(?:'
+    r'[Nn][Aa][Mm][Ee]|'
+    r'[Cc][Oo][Nn][Tt][Aa][Cc][Tt]|'
+    r'[Ff][Rr][Oo][Mm]|'
+    r'[Tt][Oo]|'
+    r'[Cc][Cc]|'
+    r'[Bb][Cc][Cc]|'
+    r'[Ss][Ii][Gg][Nn][Ee][Dd]\s+[Bb][Yy]|'
+    r'[Aa][Uu][Tt][Hh][Oo][Rr][Ee][Dd]\s+[Bb][Yy]'
+    r')\s*[:\-]?\s*)'
     r'([A-Z][a-z]{1,20}(?:\s+[A-Z]\.?\s+)?[A-Z][a-z]{1,20})\b'
 )
 
