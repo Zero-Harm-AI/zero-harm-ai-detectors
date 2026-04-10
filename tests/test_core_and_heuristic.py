@@ -795,6 +795,7 @@ class TestPersonNameHeuristicTiers:
     def test_context_name_confidence_medium(self):
         result = detect_person_names_heuristic("Name: Alice Johnson")
         context = [d for d in result if d.type == "PERSON" and d.metadata.get("tier") == "context"]
+        assert len(context) >= 1, "Context-keyword name 'Alice Johnson' should be detected"
         assert all(d.confidence >= 0.40 for d in context)
 
     def test_threat_phrase_not_misclassified_as_context_person(self):
