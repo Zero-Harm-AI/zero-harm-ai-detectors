@@ -122,10 +122,10 @@ def _is_plausible_person_entity(text: str) -> bool:
 # Configuration
 # ============================================================
 
-@dataclass
+@dataclass(init=False)
 class AIConfig:
     """Configuration for AI models."""
-    backend: str = "transformers"  # "transformers" | "spacy"
+    ner_backend: str = "transformers"  # "transformers" | "spacy"
     ner_model: str = "dslim/bert-base-NER"
     spacy_model: str = "en_core_web_sm"
     harmful_model: str = REQUIRED_HARMFUL_MODEL
@@ -134,6 +134,38 @@ class AIConfig:
     device: str = "cpu"   # "cpu" or "cuda"
     max_length: int = 512
     error_handling: str = "raise"  # "raise" | "open" | "closed"
+
+    def __init__(
+        self,
+        ner_backend: str = "transformers",
+        ner_model: str = "dslim/bert-base-NER",
+        spacy_model: str = "en_core_web_sm",
+        harmful_model: str = REQUIRED_HARMFUL_MODEL,
+        ner_threshold: float = 0.70,
+        harmful_threshold: float = 0.5,
+        device: str = "cpu",
+        max_length: int = 512,
+        error_handling: str = "raise",
+        backend: Optional[str] = None,
+    ):
+        self.ner_backend = backend if backend is not None else ner_backend
+        self.ner_model = ner_model
+        self.spacy_model = spacy_model
+        self.harmful_model = harmful_model
+        self.ner_threshold = ner_threshold
+        self.harmful_threshold = harmful_threshold
+        self.device = device
+        self.max_length = max_length
+        self.error_handling = error_handling
+
+    @property
+    def backend(self) -> str:
+        """Backward-compatible alias for ner_backend."""
+        return self.ner_backend
+
+    @backend.setter
+    def backend(self, value: str) -> None:
+        self.ner_backend = value
 
 
 # ============================================================
@@ -169,9 +201,9 @@ class NERDetector:
                 "Install with: pip install 'zero_harm_ai_detectors[ai]'"
             )
         self.config = config or AIConfig()
-        backend = self.config.backend.strip().lower()
+        backend = self.config.ner_backend.strip().lower()
         if backend not in {"transformers", "spacy"}:
-            raise ValueError("AIConfig.backend must be 'transformers' or 'spacy'.")
+            raise ValueError("AIConfig.ner_backend must be 'transformers' or 'spacy'.")
         if backend == "transformers" and not _has_transformers():
             raise ImportError(
                 "Transformers backend requested but not installed. "
@@ -219,7 +251,7 @@ class NERDetector:
     def pipeline(self):
         """Lazy-load the NER pipeline."""
         if self._pipeline is None:
-            if self.config.backend == "spacy":
+            if self.config.ner_backend == "spacy":
                 import spacy
                 try:
                     self._pipeline = spacy.load(self.config.spacy_model)
@@ -274,7 +306,7 @@ class NERDetector:
             return []
 
         try:
-            if self.config.backend == "spacy":
+            if self.config.ner_backend == "spacy":
                 return self._detect_with_spacy(text)
             return self._detect_with_transformers(text)
         except Exception as exc:
@@ -331,7 +363,7 @@ class NERDetector:
         1) spaCy (if installed and current backend is transformers)
         2) heuristic person-name detector
         """
-        if self.config.backend == "transformers" and _has_spacy():
+        if self.config.ner_backend == "transformers" and _has_spacy():
             try:
                 detections = self._detect_with_spacy(text, fallback_mode=True)
                 for det in detections:
@@ -345,7 +377,7 @@ class NERDetector:
             detections = _detect_person_names_raw(text)
             for det in detections:
                 det.metadata["method"] = "regex_fallback"
-                det.metadata["fallback_from"] = self.config.backend
+                det.metadata["fallback_from"] = self.config.ner_backend
             logger.warning("AI NER failed; falling back to regex PERSON detection: %s", root_exc)
             return detections
         except Exception as regex_exc:
@@ -665,7 +697,7 @@ def get_pipeline(ai_config: Optional[AIConfig] = None) -> AIPipeline:
     with _pipeline_lock:
         if _default_pipeline is None:
             if _has_spacy() and not _has_transformers():
-                _default_pipeline = AIPipeline(AIConfig(backend="spacy"))
+                _default_pipeline = AIPipeline(AIConfig(ner_backend="spacy"))
             else:
                 # Keep get_pipeline() constructible even when AI deps are missing.
                 # Execution-time calls that require unavailable backends will raise.

@@ -145,7 +145,7 @@ def main():
 
     if AI_AVAILABLE:
         config = AIConfig(
-            backend="transformers",
+            ner_backend="transformers",
             ner_model="dslim/bert-base-NER",
             ner_threshold=0.8,  # Higher confidence threshold
             harmful_threshold=0.6,

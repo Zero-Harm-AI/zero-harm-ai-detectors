@@ -1,5 +1,4 @@
 include README.md
 include LICENSE
 include LICENSE-COMMERCIAL.md
-recursive-include docs *.md *.pdf
-recursive-include zero_harm_ai_detectors/docs *.md *.pdf
+recursive-include docs *.md

@@ -145,6 +145,16 @@ class TestAIModeRouting:
 class TestAIConfigParamName:
     """Issue #2: ai_config should be the param name everywhere."""
 
+    def test_ai_config_prefers_ner_backend_name(self):
+        config = AIConfig(ner_backend="spacy", device="cpu")
+        assert config.ner_backend == "spacy"
+        assert config.backend == "spacy"
+
+    def test_ai_config_accepts_legacy_backend_alias(self):
+        config = AIConfig(backend="spacy", device="cpu")
+        assert config.ner_backend == "spacy"
+        assert config.backend == "spacy"
+
     def test_detect_accepts_ai_config(self):
         config = AIConfig(ner_threshold=0.9, device="cpu")
         result = detect("Contact John Smith", ai_config=config)

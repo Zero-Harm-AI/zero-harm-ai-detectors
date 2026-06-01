@@ -248,7 +248,7 @@ result = detect(text, targets=DetectTarget.PII | DetectTarget.SECRET)
 from zero_harm_ai_detectors import detect, AIConfig
 
 config = AIConfig(
-    backend="transformers",  # higher NER accuracy
+    ner_backend="transformers",  # higher NER accuracy
     ner_model="dslim/bert-base-NER",
     ner_threshold=0.8,   # higher = fewer false positives
     harmful_threshold=0.6,
@@ -262,11 +262,14 @@ SpaCy NER option:
 
 ```python
 config = AIConfig(
-    backend="spacy",
+    ner_backend="spacy",
     spacy_model="en_core_web_sm",
 )
 result = detect(text, ai_config=config)
 ```
+
+Backward compatibility:
+- `AIConfig(backend="transformers")` still works as an alias for `ner_backend`.
 
 Harmful detection behavior in AI path:
 - Uses transformer harmful model when available.
