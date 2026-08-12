@@ -43,7 +43,7 @@ This triggers the `publish-to-pypi.yml` workflow which:
 
 ```bash
 gh run watch
-# or check https://github.com/Zero-Harm-AI-LLC/zero-harm-ai-detectors/actions
+# or check https://github.com/Zero-Harm-AI/zero-harm-ai-detectors/actions
 ```
 
 ## Step 2: Backend Auto-Update

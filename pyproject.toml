@@ -9,7 +9,7 @@ description = "Privacy & content safety detection with heuristic and AI modes"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
-    {name = "Zero Harm AI", email = "contact@zeroharm.ai"}
+    {name = "Zero Harm AI", email = "info@zeroharmai.com"}
 ]
 keywords = ["pii", "privacy", "detection", "secrets", "security", "ai", "nlp"]
 classifiers = [
