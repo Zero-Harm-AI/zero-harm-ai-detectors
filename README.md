@@ -156,6 +156,22 @@ all_names = detections  # confidence >= 0.20
 titled_only = [d for d in detections if d.metadata.get("tier") == "titled"]
 ```
 
+To apply a threshold to `detect()`'s `redacted_text` directly, pass
+`min_redact_confidence` (all types) or `min_confidence` (per type). Detections
+below the threshold are left in the text but still listed in `result.detections`:
+
+```python
+text = "Contact: John Smith. See the Content Security Policy."
+
+detect(text).redacted_text
+# 'Contact: [REDACTED_PERSON]. See the [REDACTED_PERSON] Policy.'
+
+detect(text, min_confidence={"PERSON": 0.3}).redacted_text
+# 'Contact: [REDACTED_PERSON]. See the Content Security Policy.'
+```
+
+The default (`0.0`) redacts every detection, as in earlier releases.
+
 > **Tip:** For reliable person-name detection (85–95% accuracy) use
 > `detect(text, ai_config=AIConfig())` instead. The heuristic tiers are best suited to
 > structured forms and templated text where titles or context keywords are
@@ -226,6 +242,10 @@ detect(text, redaction_strategy="mask_all")  # Email: ****************
 detect(text, redaction_strategy="mask_last4")# Email: ************.com
 detect(text, redaction_strategy="hash")      # Email: [HASH:a1b2c3d4e5f6]
 ```
+
+Use `min_redact_confidence=` or `min_confidence={"PERSON": 0.3}` to redact only
+detections at or above a confidence threshold (see
+[Person names](#person-names--heuristic-mode-tiered-confidence)).
 
 ## Selective Detection
 

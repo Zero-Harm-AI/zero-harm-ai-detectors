@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.2.11] - 2026-12-04
+
+### Added
+- `detect()` takes `min_redact_confidence: float = 0.0`. Only detections with
+  confidence at or above it are redacted in `redacted_text`; all detections are
+  still returned in `detections`.
+- `detect()` takes `min_confidence`, a per-type dict (e.g. `{"PERSON": 0.3}`)
+  that overrides `min_redact_confidence` for the listed types, so the
+  low-confidence "bare" name tier (0.20) can be left unredacted without also
+  skipping low-confidence secret matches.
+- Thresholds outside 0.0–1.0 raise `ValueError`.
+
+### Unchanged
+- Default output is the same as before: with no threshold every detection is
+  redacted.
+
 ## [0.2.5] - 2026-03-04
 
 ### Updated release Release

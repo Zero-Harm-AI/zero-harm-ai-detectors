@@ -24,6 +24,8 @@ result = detect(
     targets=DetectTarget.ALL,
     redaction_strategy="token",
     ai_config=None,   # pass AIConfig(...) to enable AI mode
+    min_redact_confidence=0.0,
+    min_confidence=None,
 )
 ```
 
@@ -33,6 +35,18 @@ result = detect(
 - `targets: DetectTarget | int` - Bitmask of targets (`PII`, `SECRET`, `HARMFUL`).
 - `redaction_strategy: str | RedactionStrategy` - `token`, `mask_all`, `mask_last4`, `hash`.
 - `ai_config: AIConfig | None` - If provided, AI mode is used automatically.
+- `min_redact_confidence: float` - Only detections with `confidence >= min_redact_confidence` are redacted in `redacted_text`. Default `0.0` redacts everything (same as before). Must be between `0.0` and `1.0`.
+- `min_confidence: dict[str | DetectionType, float] | None` - Per-type thresholds that override `min_redact_confidence` for the listed types, e.g. `{"PERSON": 0.3}`. Types not listed use `min_redact_confidence`.
+
+The thresholds only decide what is redacted. Every detection is still returned in `result.detections`, including the ones left in the text.
+
+```python
+# Keep low-confidence "bare" name matches (0.20) out of the redacted text,
+# but still redact everything else, including low-confidence secrets.
+result = detect("Cross-Site Scripting (XSS)", min_confidence={"PERSON": 0.3})
+result.redacted_text   # "Cross-Site Scripting (XSS)"
+result.detections      # [Detection(PERSON, "Site Scripting", confidence=0.2)]
+```
 
 ### Return Type
 

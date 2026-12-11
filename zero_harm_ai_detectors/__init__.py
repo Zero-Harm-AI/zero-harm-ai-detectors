@@ -19,7 +19,7 @@ Usage:
 
 File: zero_harm_ai_detectors/__init__.py
 """
-from typing import Optional, Union
+from typing import Dict, Mapping, Optional, Union
 
 # ============================================================
 # Core Exports (always available)
@@ -136,6 +136,8 @@ def detect(
     targets: "Union[int, DetectTarget]" = DetectTarget.ALL,
     redaction_strategy: "Union[str, RedactionStrategy]" = "token",
     ai_config: Optional["AIConfig"] = None,
+    min_redact_confidence: float = 0.0,
+    min_confidence: Optional[Mapping[Union[str, DetectionType], float]] = None,
 ) -> DetectionResult:
     """
     Unified detection function - main entry point for the library.
@@ -150,6 +152,15 @@ def detect(
                             Accepts either a plain string or a RedactionStrategy
                             enum value.  Unknown strings silently fall back to
                             "token".
+        min_redact_confidence: Only detections with confidence >= this value
+                            are redacted in ``redacted_text``. Default 0.0
+                            redacts everything (unchanged behaviour). All
+                            detections are still returned in ``detections``.
+        min_confidence:     Optional per-type thresholds that override
+                            ``min_redact_confidence`` for the listed types,
+                            e.g. ``{"PERSON": 0.3}``. Keys may be type names
+                            or DetectionType values. Types not listed use
+                            ``min_redact_confidence``.
 
     Returns:
         DetectionResult with:
@@ -162,7 +173,8 @@ def detect(
             severity (str)        - "none" | "low" | "medium" | "high"
 
     Raises:
-        ValueError:   If targets is not a valid DetectTarget bitmask.
+        ValueError:   If targets is not a valid DetectTarget bitmask, or a
+                      confidence threshold is outside 0.0-1.0.
         ImportError:  If ai_config is provided but AI dependencies are not installed.
         InputValidationError: If text is None or looks like binary data.
         InputTooLongError:    If text exceeds the mode's max_length limit.
@@ -174,6 +186,7 @@ def detect(
 
     # Normalize redaction_strategy once here so both branches receive the enum
     strategy = RedactionStrategy.from_value(redaction_strategy)
+    thresholds = _normalize_thresholds(min_redact_confidence, min_confidence)
 
     if ai_config is not None:
         backend = getattr(ai_config, "ner_backend", getattr(ai_config, "backend", "transformers"))
@@ -186,7 +199,15 @@ def detect(
                 "Install with: pip install 'zero_harm_ai_detectors[ai]'"
             )
         pipeline = get_pipeline(ai_config)
-        return pipeline.detect(
+        result = pipeline.detect(
+            text,
+            detect_pii=detect_pii,
+            detect_secrets=detect_secrets,
+            detect_harmful=detect_harmful,
+            redaction_strategy=strategy,
+        )
+    else:
+        result = detect_all_heuristic(
             text,
             detect_pii=detect_pii,
             detect_secrets=detect_secrets,
@@ -194,13 +215,51 @@ def detect(
             redaction_strategy=strategy,
         )
 
-    return detect_all_heuristic(
-        text,
-        detect_pii=detect_pii,
-        detect_secrets=detect_secrets,
-        detect_harmful=detect_harmful,
-        redaction_strategy=strategy,
-    )
+    return _apply_redaction_thresholds(result, strategy, *thresholds)
+
+
+def _validate_threshold(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a number between 0.0 and 1.0, got {value!r}.")
+    if not 0.0 <= float(value) <= 1.0:
+        raise ValueError(f"{name} must be between 0.0 and 1.0, got {value!r}.")
+    return float(value)
+
+
+def _normalize_thresholds(
+    min_redact_confidence: float,
+    min_confidence: Optional[Mapping[Union[str, DetectionType], float]],
+) -> "tuple[float, Dict[str, float]]":
+    """Validate thresholds and key per-type overrides by DetectionType value."""
+    default = _validate_threshold(min_redact_confidence, "min_redact_confidence")
+    per_type: Dict[str, float] = {}
+    for key, value in (min_confidence or {}).items():
+        type_name = key.value if isinstance(key, DetectionType) else str(key).strip().upper()
+        per_type[type_name] = _validate_threshold(value, f"min_confidence[{type_name!r}]")
+    return default, per_type
+
+
+def _apply_redaction_thresholds(
+    result: DetectionResult,
+    strategy: RedactionStrategy,
+    default: float,
+    per_type: Dict[str, float],
+) -> DetectionResult:
+    """Re-redact using only detections at or above their threshold.
+
+    Detections below the threshold stay in ``result.detections`` but are left
+    in ``result.redacted_text``. With no thresholds set the backend result is
+    returned untouched.
+    """
+    if default <= 0.0 and not any(v > 0.0 for v in per_type.values()):
+        return result
+    to_redact = [
+        d for d in result.detections
+        if d.confidence >= per_type.get(d.type, default)
+    ]
+    if len(to_redact) != len(result.detections):
+        result.redacted_text = redact_spans(result.original_text, to_redact, strategy)
+    return result
 
 
 # ============================================================

@@ -1042,3 +1042,109 @@ class TestEdgeCases:
 
     def test_whitespace_only_returns_empty(self):
         assert detect("   \n\t  ").detections == []
+
+
+# ============================================================
+# Redaction confidence thresholds (min_redact_confidence / min_confidence)
+# ============================================================
+
+class TestRedactionConfidenceThreshold:
+    """detect() can skip redacting low-confidence detections while still
+    reporting them in result.detections."""
+
+    MIXED = (
+        "Contact: John Smith, email john@example.com, SSN 123-45-6789. "
+        "Meet James Green and Content Security tomorrow. "
+        "api_key=sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD"
+    )
+
+    def test_bare_tier_not_redacted_at_0_3(self):
+        text = "Cross-Site Scripting (XSS)"
+        result = detect(text, min_redact_confidence=0.3)
+        assert result.redacted_text == text
+        persons = [d for d in result.detections if d.type == "PERSON"]
+        assert len(persons) == 1
+        assert persons[0].text == "Site Scripting"
+        assert persons[0].confidence == pytest.approx(0.20)
+
+    def test_context_name_still_redacted_at_0_3(self):
+        result = detect("Contact: John Smith", min_redact_confidence=0.3)
+        assert result.redacted_text == "Contact: [REDACTED_PERSON]"
+
+    def test_titled_name_still_redacted_at_0_3(self):
+        result = detect("Dr. Jane Doe", min_redact_confidence=0.3)
+        assert result.redacted_text == "[REDACTED_PERSON]"
+
+    def test_default_output_unchanged(self):
+        # Golden outputs captured from the release before this option existed.
+        assert detect("Cross-Site Scripting (XSS)").redacted_text == (
+            "Cross-[REDACTED_PERSON] (XSS)"
+        )
+        assert detect(self.MIXED).redacted_text == (
+            "Contact: [REDACTED_PERSON], email [REDACTED_EMAIL], SSN [REDACTED_SSN]. "
+            "[REDACTED_PERSON] Green and [REDACTED_PERSON] tomorrow. [REDACTED_SECRET]"
+        )
+
+    def test_explicit_zero_matches_default(self):
+        default = detect(self.MIXED)
+        explicit = detect(self.MIXED, min_redact_confidence=0.0, min_confidence={})
+        assert explicit.redacted_text == default.redacted_text
+        assert explicit.detections == default.detections
+
+    def test_detections_kept_when_not_redacted(self):
+        default = detect(self.MIXED)
+        filtered = detect(self.MIXED, min_redact_confidence=0.3)
+        assert filtered.detections == default.detections
+        assert "Content Security" in filtered.redacted_text
+        assert "[REDACTED_EMAIL]" in filtered.redacted_text
+        assert "[REDACTED_SSN]" in filtered.redacted_text
+        assert "[REDACTED_SECRET]" in filtered.redacted_text
+        assert "John Smith" not in filtered.redacted_text
+
+    def test_global_threshold_above_all_leaves_text_unchanged(self):
+        result = detect(self.MIXED, min_redact_confidence=1.0)
+        assert result.redacted_text == self.MIXED
+        assert len(result.detections) > 0
+
+    def test_per_type_threshold_only_affects_that_type(self):
+        result = detect(self.MIXED, min_confidence={"PERSON": 0.3})
+        assert "Content Security" in result.redacted_text
+        assert "John Smith" not in result.redacted_text
+        assert "[REDACTED_EMAIL]" in result.redacted_text
+        assert "[REDACTED_SECRET]" in result.redacted_text
+
+    def test_per_type_overrides_global(self):
+        # Global 1.0 would leave everything; per-type 0.0 keeps secrets redacted.
+        result = detect(
+            self.MIXED,
+            min_redact_confidence=1.0,
+            min_confidence={"API_KEY": 0.0, "SECRET": 0.0},
+        )
+        assert "[REDACTED_SECRET]" in result.redacted_text
+        assert "john@example.com" in result.redacted_text
+        assert "John Smith" in result.redacted_text
+
+    def test_per_type_accepts_enum_and_lowercase_keys(self):
+        by_enum = detect(self.MIXED, min_confidence={DetectionType.PERSON: 0.3})
+        by_lower = detect(self.MIXED, min_confidence={"person": 0.3})
+        by_upper = detect(self.MIXED, min_confidence={"PERSON": 0.3})
+        assert by_enum.redacted_text == by_upper.redacted_text == by_lower.redacted_text
+
+    def test_threshold_works_with_other_strategies(self):
+        result = detect(
+            "Cross-Site Scripting, email john@example.com",
+            redaction_strategy="mask_all",
+            min_redact_confidence=0.3,
+        )
+        assert "Site Scripting" in result.redacted_text
+        assert "john@example.com" not in result.redacted_text
+        assert "****************" in result.redacted_text
+
+    @pytest.mark.parametrize("bad", [-0.1, 1.5, "0.3", None, True])
+    def test_invalid_global_threshold_raises(self, bad):
+        with pytest.raises(ValueError):
+            detect("Dr. Jane Doe", min_redact_confidence=bad)
+
+    def test_invalid_per_type_threshold_raises(self):
+        with pytest.raises(ValueError):
+            detect("Dr. Jane Doe", min_confidence={"PERSON": 2})
