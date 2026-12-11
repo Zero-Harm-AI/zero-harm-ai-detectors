@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   test-basic:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
     name: "Test – heuristic mode (no AI deps)"
     
     steps:
@@ -22,7 +22,7 @@ jobs:
         fetch-depth: 0
     
     - name: Set up Python 3.9
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.9'
     
@@ -45,7 +45,7 @@ jobs:
         flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
 
   test-ai:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
     name: "Test – AI mode (transformers + torch)"
     
     steps:
@@ -54,7 +54,7 @@ jobs:
         fetch-depth: 0
     
     - name: Set up Python 3.9
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.9'
     
@@ -96,7 +96,7 @@ jobs:
 
   publish:
     needs: [test-basic, test-ai]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
     if: startsWith(github.ref, 'refs/tags/v')
     
     steps:
@@ -105,7 +105,7 @@ jobs:
         fetch-depth: 0
     
     - name: Set up Python 3.9
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.9'
     

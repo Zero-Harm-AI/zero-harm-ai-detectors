@@ -12,7 +12,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────
   test-heuristic:
     name: "Test – heuristic mode (no AI deps)"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
 
     steps:
     - uses: actions/checkout@v4
@@ -20,7 +20,7 @@ jobs:
         fetch-depth: 0
 
     - name: Set up Python 3.9
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.9'
 
@@ -62,7 +62,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────
   test-ai:
     name: "Test – AI mode (transformers + torch)"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
     # Skip on draft PRs to save minutes; still runs on push to main/develop
     # and on ready-for-review PRs.
     if: |
@@ -75,7 +75,7 @@ jobs:
         fetch-depth: 0
 
     - name: Set up Python 3.9
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.9'
 
