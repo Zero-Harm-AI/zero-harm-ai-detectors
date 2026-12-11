@@ -140,9 +140,10 @@ jobs:
         twine upload dist/*
     
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@v2
       with:
-        token: ${{ secrets.BACKEND_REPO_TOKEN }}
+        # Built-in token; needs `permissions: contents: write` (set at the top).
+        token: ${{ secrets.GITHUB_TOKEN }}
         tag_name: ${{ github.ref_name }}
         name: Release ${{ github.ref_name }}
         body: |
