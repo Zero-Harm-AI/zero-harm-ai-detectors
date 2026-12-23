@@ -97,13 +97,30 @@ EMAIL_RE = re.compile(
 )
 
 # Phone patterns (US formats)
+# The lookbehind and trailing \b keep a match from sitting inside a longer number
+# (CVE IDs, long seeds, numeric IDs in URLs).
 PHONE_RE = re.compile(
+    r'(?<!\d)'
     r'(?:\+?1[-.\s]?)?'  # Optional country code
     r'(?:'
     r'\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}'  # (123) 456-7890 or 123-456-7890
     r'|'
     r'\d{3}[-.\s]\d{4}'  # 456-7890
     r')\b'
+)
+
+# International phone numbers: 8-15 digits (the E.164 maximum) after a "+" or in
+# a wa.me link. Bare digit runs are left alone, since they are usually IDs.
+# "+1" numbers are handled by PHONE_RE.
+INTL_PHONE_RE = re.compile(
+    r'(?<![\w+])\+'
+    r'(?!(?:19|20)\d{2}[-./ ]\d{1,2}[-./ ]\d{1,2}(?!\d))'  # Not a date: +2026-12-23
+    r'(?!\d{1,3}(?:\.\d{1,3}){3}(?![.\d]))'               # Not an IP: +203.0.113.42
+    r'(?!\d+\.\d+(?![-. ]?\d))'                          # Not a decimal: +48.8583701
+    r'(?:[2-9]\d{7,14}|[2-9](?:\)?[-. \u00a0]?\(?\d){7,14})(?!\d)'
+    r'|'
+    r'(?<=\bwa\.me/)[1-9]\d{7,14}(?!\d)',
+    re.IGNORECASE
 )
 
 # SSN pattern

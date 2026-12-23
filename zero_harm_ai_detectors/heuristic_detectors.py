@@ -23,6 +23,7 @@ from .core_patterns import (
     RedactionStrategy,
     EMAIL_RE,
     PHONE_RE,
+    INTL_PHONE_RE,
     SSN_RE,
     CREDIT_CARD_RE,
     BANK_ACCOUNT_RE,
@@ -266,16 +267,25 @@ def _detect_emails_raw(text: str) -> List[Detection]:
 
 
 def _detect_phones_raw(text: str) -> List[Detection]:
-    detections = []
-    for m in PHONE_RE.finditer(text):
-        phone = m.group()
-        if len(''.join(c for c in phone if c.isdigit())) >= 7:
-            detections.append(Detection(
-                type=DetectionType.PHONE.value, text=phone,
-                start=m.start(), end=m.end(), confidence=0.95,
-                metadata={"method": "regex"},
-            ))
-    return detections
+    matches = sorted(
+        m.span() for pattern in (PHONE_RE, INTL_PHONE_RE)
+        for m in pattern.finditer(text)
+    )
+    # Merge overlaps so no part of either match is left unredacted
+    spans: List[tuple] = []
+    for start, end in matches:
+        if spans and start < spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(end, spans[-1][1]))
+        else:
+            spans.append((start, end))
+    return [
+        Detection(
+            type=DetectionType.PHONE.value, text=text[start:end],
+            start=start, end=end, confidence=0.95,
+            metadata={"method": "regex"},
+        )
+        for start, end in spans
+    ]
 
 
 def _detect_ssns_raw(text: str) -> List[Detection]:

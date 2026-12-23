@@ -42,6 +42,7 @@ from .core_patterns import (
     # Pattern exports (for advanced users)
     EMAIL_RE,
     PHONE_RE,
+    INTL_PHONE_RE,
     SSN_RE,
     CREDIT_CARD_RE,
     find_secrets,

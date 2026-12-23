@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.2.12] - 2026-12-23
+
+### Added
+- Phone detection covers international numbers: 8 to 15 digits after a `+`
+  (e.g. `+44 20 7123 4567`) or in a `wa.me` link (e.g. `wa.me/442071234567`).
+
+### Fixed
+- Phone detection no longer matches digits inside a longer number, such as
+  `026-1234567` in `CVE-2026-1234567`, the tail of a long numeric seed, or a
+  long numeric ID in a URL.
+
 ## [0.2.11] - 2026-12-04
 
 ### Added

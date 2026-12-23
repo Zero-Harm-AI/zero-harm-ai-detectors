@@ -612,6 +612,79 @@ class TestPhoneDetection:
     def test_no_phone(self):
         assert detect_phones("No phone here") == []
 
+    @pytest.mark.parametrize("text", [
+        "CVE-2026-1234567",
+        "CVE-2024-3094",
+        "seed=12345678901234",
+        "seed 1234567890123456789",
+        "https://example.com/status/1234567890123456789",
+        "https://example.com/item?id=98765432109876",
+        "12345-555-12345",
+    ])
+    def test_no_phone_inside_longer_number(self, text):
+        assert detect_phones(text) == []
+
+    @pytest.mark.parametrize("text,expected", [
+        ("Call 5551234567.", "5551234567"),
+        ("Call 15551234567", "15551234567"),
+        ("tel:+15551234567", "+15551234567"),
+        ("Call 1(555) 123-4567", "1(555) 123-4567"),
+        ("phone:555.123.4567,", "555.123.4567"),
+        ("Call 555-1234", "555-1234"),
+        ("CVE-2026-1234567, call 555-123-4567", "555-123-4567"),
+    ])
+    def test_standalone_phone_still_detected(self, text, expected):
+        assert [d.text for d in detect_phones(text)] == [expected]
+
+    @pytest.mark.parametrize("text", [
+        "CVE-2024-4439",
+        "schemathesis run --seed 115111099930844871414873197742186425200",
+        "https://twitter.com/example/status/1234567890123456789",
+    ])
+    def test_long_numbers_not_redacted(self, text):
+        assert detect(text).redacted_text == text
+
+    def test_phone_still_redacted(self):
+        assert detect("555-123-4567").redacted_text == "[REDACTED_PHONE]"
+
+    @pytest.mark.parametrize("text,expected", [
+        ("+442071234567", "[REDACTED_PHONE]"),
+        ("Call +44 20 7123 4567, thanks", "Call [REDACTED_PHONE], thanks"),
+        ("Call +44 (0)20 7123 4567.", "Call [REDACTED_PHONE]."),
+        ("(+4915123456789)", "([REDACTED_PHONE])"),
+        ("tel:+33-1-23-45-67-89", "tel:[REDACTED_PHONE]"),
+        ("+33.1.23.45.67.89", "[REDACTED_PHONE]"),
+        ("+44 555 123 4567", "[REDACTED_PHONE]"),
+        ("+6591234567 and +1 555 123 4567", "[REDACTED_PHONE] and [REDACTED_PHONE]"),
+        ("https://wa.me/442071234567?text=hi", "https://wa.me/[REDACTED_PHONE]?text=hi"),
+        ("https://wa.me/+442071234567", "https://wa.me/[REDACTED_PHONE]"),
+        ("+12025550123", "[REDACTED_PHONE]"),
+        ("+44 20 7123 4567 2026", "[REDACTED_PHONE] 2026"),
+        ("+442071234567 555-123-4567", "[REDACTED_PHONE] [REDACTED_PHONE]"),
+        # Ambiguous boundary: both numbers are covered by one redaction
+        ("+44 20 7123 4567 555-123-4567", "[REDACTED_PHONE]"),
+    ])
+    def test_international_phone_redacted(self, text, expected):
+        assert detect(text).redacted_text == expected
+
+    @pytest.mark.parametrize("text", [
+        "442071234567",
+        "+4420712",
+        "+4420712345678901",
+        "https://wa.me/4420712345678901",
+        "https://example.com/item/442071234567",
+        "+2026-12-23 10:15",
+        "+203.0.113.42",
+        "+48.8583701",
+        "2026-12-23T10:15:00+0200",
+    ])
+    def test_not_an_international_phone(self, text):
+        assert detect_phones(text) == []
+
+    def test_phone_in_link_still_redacted(self):
+        result = detect("https://wa.me/15551234567")
+        assert result.redacted_text == "https://wa.me/[REDACTED_PHONE]"
+
     def test_phone_not_classified_as_drivers_license(self):
         result = detect("503-730-0669", targets=DetectTarget.PII)
         det_types = {d.type for d in result.detections}
